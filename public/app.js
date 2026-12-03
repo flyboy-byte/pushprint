@@ -1,3 +1,22 @@
+import { recap } from './github-recap.js';
+
+const serverMode = document.querySelector('meta[name="pushprint-mode"]')?.content === 'server';
+const coverUrl = new URL('./cover.webp', import.meta.url).href;
+const publicCache = new Map();
+
+async function publicGitHub(path) {
+  const response = await fetch('https://api.github.com' + path, {
+    headers: {Accept: 'application/vnd.github+json'},
+    signal: AbortSignal.timeout(12000),
+  });
+  if (response.ok) return response.json();
+  if (response.status === 404) throw Object.assign(new Error('That GitHub profile could not be found.'), {status: 404});
+  if ([403, 429].includes(response.status)) {
+    throw Object.assign(new Error('GitHub is limiting public lookups. Try again later or play the sample mix.'), {status: response.status});
+  }
+  throw new Error('GitHub could not load this recap. Try again shortly.');
+}
+
 const $ = selector => document.querySelector(selector);
 const app = $('#app');
 const yearNow = new Date().getUTCFullYear();
@@ -68,7 +87,7 @@ function demo(year) {
 }
 
 function cover(className = '') {
-  return '<div class="cover-art ' + className + '" aria-hidden="true"><div class="cover-disc"></div><div class="cover-sleeve"><span>✦</span></div><img src="/cover.webp" alt="" onerror="this.remove()"></div>';
+  return '<div class="cover-art ' + className + '" aria-hidden="true"><div class="cover-disc"></div><div class="cover-sleeve"><span>✦</span></div><img src="' + coverUrl + '" alt="" onerror="this.remove()"></div>';
 }
 
 function home(error = '') {
@@ -109,27 +128,46 @@ function home(error = '') {
       $('#error').textContent = 'Enter a valid GitHub username.';
       return;
     }
-    navigate('/recap/' + encodeURIComponent(lastName) + '?year=' + lastYear);
+    navigate(lastName, lastYear);
   };
   $('#year').onchange = event => { lastYear = Number(event.target.value); };
   $('#hero-demo').onclick = $('#album-play').onclick = sample;
 }
 
-function navigate(path, replace = false) {
-  history[replace ? 'replaceState' : 'pushState']({}, '', path);
+function navigate(username, year, demoMode = false) {
+  const path = serverMode
+    ? (username ? '/recap/' + encodeURIComponent(username) + '?' + new URLSearchParams({year, ...(demoMode ? {demo: '1'} : {})}) : '/')
+    : (username ? '?' + new URLSearchParams({user: username, year, ...(demoMode ? {demo: '1'} : {})}) : location.pathname);
+  history[username ? 'pushState' : 'replaceState']({}, '', path);
   route();
 }
 
 function sample() {
-  navigate('/recap/sample?demo=1&year=' + lastYear);
+  navigate('sample', lastYear, true);
+}
+
+async function loadRecap(username, year) {
+  if (serverMode) {
+    const response = await fetch('/api/recap?' + new URLSearchParams({username, year}));
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error);
+    return payload;
+  }
+  const key = username.toLowerCase() + ':' + year;
+  const cached = publicCache.get(key);
+  if (cached && cached.expires > Date.now()) return cached.data;
+  const data = await recap(publicGitHub, username, year);
+  if (publicCache.size >= 20) publicCache.delete(publicCache.keys().next().value);
+  publicCache.set(key, {data, expires: Date.now() + 300000});
+  return data;
 }
 
 async function route() {
   const id = ++ticket;
-  const match = location.pathname.match(/^\/recap\/([a-z\d-]+)\/?$/i);
   const params = new URLSearchParams(location.search);
+  const username = serverMode ? location.pathname.match(/^\/recap\/([a-z\d-]+)\/?$/i)?.[1] : params.get('user');
   window.scrollTo(0, 0);
-  if (!match) {
+  if (!username) {
     home(params.get('connection') === 'failed' ? 'GitHub sign-in did not complete. Please try again.' : '');
     return;
   }
@@ -137,20 +175,23 @@ async function route() {
   lastYear = Number.isInteger(year) && year >= 2008 && year <= yearNow ? year : yearNow;
   step = 0;
   data = null;
-  if (params.get('demo') === '1' && match[1] === 'sample') {
+  if (params.get('demo') === '1' && username === 'sample') {
     data = demo(lastYear);
   } else {
-    lastName = match[1];
-    app.innerHTML = '<section class="state" role="status"><span class="spinner">' + icon('record',45) + '</span><h1>Pressing your record…</h1><p>Finding public activity for @' + clean(lastName) + '.</p><a href="/">Back to home</a></section>';
+    lastName = username;
+    if (!/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(username)) {
+      navigate();
+      home('Enter a valid GitHub username.');
+      return;
+    }
+    app.innerHTML = '<section class="state" role="status"><span class="spinner">' + icon('record',45) + '</span><h1>Pressing your record…</h1><p>Finding public activity for @' + clean(lastName) + '.</p><a href="./">Back to home</a></section>';
     try {
-      const response = await fetch('/api/recap?' + new URLSearchParams({username:lastName, year:lastYear}));
-      const payload = await response.json();
+      const payload = await loadRecap(username, lastYear);
       if (id !== ticket) return;
-      if (!response.ok) throw new Error(payload.error);
       data = payload;
     } catch (error) {
       if (id !== ticket) return;
-      navigate('/', true);
+      navigate();
       home(error.message || 'Unable to load that recap.');
       return;
     }
@@ -220,7 +261,7 @@ function render() {
     () => `<div class="eyebrow">LINER NOTES</div><h1>Drop your cover.</h1><div class="share-grid"><div class="share-card"><span>PUSHPRINT RECORDS <b>${data.year}</b></span><strong>@${clean(data.username)}</strong><p>${number(data.commits)} commits · ${number(streak)} day streak</p><span>${clean(languages.slice(0,3).map(([name]) => name).join(' / ') || 'PUBLIC GITHUB MIX')}</span></div><div><label for="notes">Add your own liner notes</label><textarea id="notes" maxlength="1200" rows="4" placeholder="What are you proudest of shipping?">${clean(notes[0])}</textarea><div class="share-actions"><button class="primary" id="download">${icon('download')} Cover PNG</button><button class="outline" id="markdown">Notes .md</button><button class="text-button" id="copy">Copy recap link ${icon('external',13)}</button></div><p id="status" role="status"></p></div></div>`,
   ];
   app.innerHTML = `<section class="player theme-${step}" aria-label="Recap player">
-    <div class="player-top"><span>${icon('record')} ${clean(subtitle)} · ${data.year}</span><a href="/" aria-label="Exit recap">×</a></div>
+    <div class="player-top"><span>${icon('record')} ${clean(subtitle)} · ${data.year}</span><a href="./" aria-label="Exit recap">×</a></div>
     <nav class="progress" aria-label="Recap chapters">${chapters.map((title,i) => `<button data-step="${i}" class="${i <= step ? 'played' : ''}" aria-label="${title}" ${i === step ? 'aria-current="step"' : ''}></button>`).join('')}</nav>
     <div class="slide">${pages[step]()}${coverage}</div>
     <div class="controls"><button class="circle prev" aria-label="Previous track" ${step === 0 ? 'disabled' : ''}>${icon('back')}</button><span>${step + 1} / ${chapters.length} &nbsp;·&nbsp; ${chapters[step]}</span><button class="primary next">${step === 0 ? 'Play mix' : step === chapters.length-1 ? 'Replay' : 'Next track'} ${icon('arrow')}</button></div>
@@ -281,7 +322,7 @@ async function downloadCover() {
   context.fillStyle = '#c6b6fb';
   context.fillRect(0,0,1080,1080);
   const image = new Image();
-  image.src = '/cover.webp';
+  image.src = coverUrl;
   try {
     await image.decode();
     context.drawImage(image, 500, 100, 540, 540);
@@ -350,7 +391,8 @@ $('#connect').onclick = async () => {
 };
 window.addEventListener('popstate', route);
 route();
-fetch('/api/session').then(response => response.json()).then(session => {
+if (!serverMode) $('#connect').hidden = true;
+if (serverMode) fetch('/api/session').then(response => response.json()).then(session => {
   viewer = session.user;
   configured = session.configured;
   if (viewer) {

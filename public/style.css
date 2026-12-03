@@ -1,5 +1,5 @@
-@font-face{font-family:Space;src:url('/space.woff2') format('woff2');font-weight:400 700;font-display:swap}
-@font-face{font-family:Plex;src:url('/mono.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:Space;src:url('./space.woff2') format('woff2');font-weight:400 700;font-display:swap}
+@font-face{font-family:Plex;src:url('./mono.woff2') format('woff2');font-weight:500;font-display:swap}
 :root{--paper:#f7f6f0;--ink:#19171d;--muted:#59565b;--line:#dedad3;--lav:#c8b7fa;--lime:#ddf681;--orange:#ff8b6a;--mono:Plex,monospace;--body:Space,system-ui,sans-serif;color:var(--ink);background:var(--paper);font-family:var(--body)}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column}
@@ -156,3 +156,5 @@ dialog p{line-height:1.5}
 .track .project{border-top:1px solid #19171d30}
 .track .project summary{display:flex;gap:10px;justify-content:space-between;padding-inline:0;font-size:14px;overflow-wrap:anywhere}
 .project summary span{flex-shrink:0;font-size:12px}
+
+[hidden]{display:none!important}
