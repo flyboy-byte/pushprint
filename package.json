@@ -1,0 +1,7 @@
+{
+  "name": "pushprint",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node --use-env-proxy server.js", "check": "node --check server.js && node --check public/app.js" },
+  "engines": { "node": ">=24" }
+}

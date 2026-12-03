@@ -1,0 +1,360 @@
+const $ = selector => document.querySelector(selector);
+const app = $('#app');
+const yearNow = new Date().getUTCFullYear();
+const number = value => new Intl.NumberFormat('en').format(value);
+const date = (value, long = false) => new Date(value).toLocaleDateString('en-US', {
+  month: long ? 'long' : 'short', day: 'numeric', timeZone: 'UTC',
+});
+const clean = value => String(value ?? '').replace(/[&<>"']/g, character => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+})[character]);
+const icon = (name, size = 18) => {
+  const paths = {
+    record: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M7 12a5 5 0 0 1 5-5m5 5a5 5 0 0 1-5 5"/>',
+    play: '<path d="m9 5 11 7-11 7z" fill="currentColor" stroke="none"/>',
+    arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
+    external: '<path d="M6 18 18 6M8 6h10v10"/>',
+    back: '<path d="M20 12H5m6 6-6-6 6-6"/>',
+    lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+    bars: '<path d="M4 19v-5m5 5V9m6 10V5m5 14v-8"/>',
+    branch: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="6" r="2"/><path d="M6 7v10m0-3c0-4 12-1 12-6"/>',
+    download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
+    share: '<path d="M12 15V3m-4 4 4-4 4 4M6 11H4v9h16v-9h-2"/>',
+  };
+  return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths[name] + '</svg>';
+};
+$('#brand-icon').innerHTML = icon('record', 20);
+$('#header-demo span').innerHTML = icon('external', 14);
+let viewer = null;
+let configured = false;
+let data;
+let step = 0;
+let notes = [];
+let ticket = 0;
+let lastYear = yearNow;
+let lastName = '';
+const chapters = ['Cover', 'Peak volume', 'Tracklist', 'Deep cuts', 'Liner notes'];
+const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const quarterLabels = ['Jan – Mar', 'Apr – Jun', 'Jul – Sep', 'Oct – Dec'];
+const demoNames = ['relay', 'papertrail', 'fieldnotes', 'signal-kit'];
+
+function demo(year) {
+  const days = {};
+  const tracks = [];
+  for (let q = 0; q < 4; q++) {
+    const dates = [];
+    for (let m = q * 3; m < q * 3 + 3; m++) {
+      for (let d = 1; d <= 27; d++) {
+        if ((d + m * 7) % 9 > 5 || m === 11 && year === yearNow && d > new Date().getUTCDate()) continue;
+        const day = year + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+        days[day] = (d * 7 + m * 3) % (m === 7 ? 18 : 9) + 1;
+        dates.push(day);
+      }
+    }
+    const total = dates.reduce((sum, day) => sum + days[day], 0);
+    tracks.push({total, projects: [
+      {name: 'alexrivera/' + demoNames[q], count: Math.floor(total * .74), commits: [
+        {date: dates.at(-1), title: ['Ship offline sync', 'Add searchable release history', 'Release the first public beta', 'Document the plugin API'][q]},
+        {date: dates.at(-5), title: ['Reduce reconnect time', 'Fix timestamp formatting', 'Add keyboard shortcuts', 'Add an example integration'][q]},
+        {date: dates.at(-10), title: ['Add integration tests', 'Introduce the activity feed', 'Publish the starter template', 'Simplify the build script'][q]},
+      ]},
+      {name: 'alexrivera/workbench', count: total - Math.floor(total * .74), commits: [
+        {date: dates.at(-4), title: 'Refresh the component examples'},
+      ]},
+    ]});
+  }
+  return {year, username:'alexrivera', name:'Alex Rivera', demo:true, commits: Object.values(days).reduce((a,b) => a+b, 0),
+    prs:84, reviews:36, days, tracks, languages:{TypeScript:6, CSS:2, Rust:1}, sizes:[5,2,1]};
+}
+
+function cover(className = '') {
+  return '<div class="cover-art ' + className + '" aria-hidden="true"><div class="cover-disc"></div><div class="cover-sleeve"><span>✦</span></div><img src="/cover.webp" alt="" onerror="this.remove()"></div>';
+}
+
+function home(error = '') {
+  data = null;
+  const choices = Array.from({length:yearNow - 2007}, (_, index) => yearNow - index)
+    .map(year => '<option' + (year === lastYear ? ' selected' : '') + '>' + year + '</option>').join('');
+  app.innerHTML = `
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="edition"><span></span> GITHUB YEAR IN REVIEW</div>
+        <h1>Your code.<br><em>On record.</em></h1>
+        <p class="lede">Turn a year of commits into a mixtape of what you built, when you shipped it, and the projects you kept coming back to.</p>
+        <form id="generate" class="generate">
+          <label for="username">GitHub username</label>
+          <div class="form-row"><div class="input-wrap"><span aria-hidden="true">@</span><input id="username" placeholder="octocat" value="${clean(lastName || viewer?.login)}" required maxlength="39" autocomplete="off" spellcheck="false"></div>
+          <select id="year" aria-label="Recap year">${choices}</select></div>
+          <button class="primary" type="submit">${icon('play')} Play my recap ${icon('arrow')}</button>
+          <p id="error" class="error" role="alert">${clean(error)}</p>
+        </form>
+        <div class="hero-meta"><span>${icon('lock',14)} Public activity only</span><button id="hero-demo" class="text-button">Try the sample mix ${icon('external',13)}</button></div>
+      </div>
+      <div class="album">
+        <div class="album-top"><span>${icon('record',16)} PUSHPRINT MIXTAPE</span><span>VOL. ${yearNow}</span></div>
+        ${cover()}
+        <div class="album-bottom"><div><strong>The Commit Mix</strong><span>PUBLIC GITHUB • YEAR IN REVIEW</span></div><button id="album-play" class="circle" aria-label="Play sample mix">${icon('play',23)}</button></div>
+      </div>
+    </section>
+    <section class="features" aria-label="Recap features">
+      <article><span class="feature-icon lilac">${icon('bars')}</span><div><h2>Peak volume</h2><p>Find your busiest month and longest streak.</p></div></article>
+      <article><span class="feature-icon orange">${icon('branch')}</span><div><h2>Quarterly tracklist</h2><p>Revisit projects and dated commits.</p></div></article>
+      <article><span class="feature-icon lime">${icon('share')}</span><div><h2>Make it yours</h2><p>Write liner notes and drop your cover.</p></div></article>
+    </section>`;
+  $('#generate').onsubmit = event => {
+    event.preventDefault();
+    lastName = $('#username').value.trim().replace(/^@/, '');
+    lastYear = Number($('#year').value);
+    if (!/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(lastName)) {
+      $('#error').textContent = 'Enter a valid GitHub username.';
+      return;
+    }
+    navigate('/recap/' + encodeURIComponent(lastName) + '?year=' + lastYear);
+  };
+  $('#year').onchange = event => { lastYear = Number(event.target.value); };
+  $('#hero-demo').onclick = $('#album-play').onclick = sample;
+}
+
+function navigate(path, replace = false) {
+  history[replace ? 'replaceState' : 'pushState']({}, '', path);
+  route();
+}
+
+function sample() {
+  navigate('/recap/sample?demo=1&year=' + lastYear);
+}
+
+async function route() {
+  const id = ++ticket;
+  const match = location.pathname.match(/^\/recap\/([a-z\d-]+)\/?$/i);
+  const params = new URLSearchParams(location.search);
+  window.scrollTo(0, 0);
+  if (!match) {
+    home(params.get('connection') === 'failed' ? 'GitHub sign-in did not complete. Please try again.' : '');
+    return;
+  }
+  const year = Number(params.get('year'));
+  lastYear = Number.isInteger(year) && year >= 2008 && year <= yearNow ? year : yearNow;
+  step = 0;
+  data = null;
+  if (params.get('demo') === '1' && match[1] === 'sample') {
+    data = demo(lastYear);
+  } else {
+    lastName = match[1];
+    app.innerHTML = '<section class="state" role="status"><span class="spinner">' + icon('record',45) + '</span><h1>Pressing your record…</h1><p>Finding public activity for @' + clean(lastName) + '.</p><a href="/">Back to home</a></section>';
+    try {
+      const response = await fetch('/api/recap?' + new URLSearchParams({username:lastName, year:lastYear}));
+      const payload = await response.json();
+      if (id !== ticket) return;
+      if (!response.ok) throw new Error(payload.error);
+      data = payload;
+    } catch (error) {
+      if (id !== ticket) return;
+      navigate('/', true);
+      home(error.message || 'Unable to load that recap.');
+      return;
+    }
+  }
+  try { notes = JSON.parse(localStorage.getItem(notesKey())) || []; } catch { notes = []; }
+  if (!Array.isArray(notes)) notes = [];
+  render();
+}
+
+function notesKey() {
+  return 'pushprint:notes:' + (data.demo ? 'sample' : data.username.toLowerCase()) + ':' + data.year;
+}
+
+function summary() {
+  const monthly = Array(12).fill(0);
+  let streak = 0;
+  let run = 0;
+  let prior = 0;
+  let peak;
+  const entries = Object.entries(data.days).sort(([a], [b]) => a.localeCompare(b));
+  for (const [day, count] of entries) {
+    monthly[Number(day.slice(5, 7)) - 1] += count;
+    const time = Date.parse(day);
+    run = time - prior === 86400000 ? run + 1 : 1;
+    streak = Math.max(streak, run);
+    prior = time;
+    if (!peak || count > peak[1]) peak = [day, count];
+  }
+  return {monthly, streak, peak, active: entries.length};
+}
+
+function stats(items) {
+  return '<div class="stats">' + items.map(([value,label]) => '<div><strong>' + (value == null ? '—' : number(value)) + '</strong><span>' + label + '</span></div>').join('') + '</div>';
+}
+
+function projectCommits(project) {
+  return '<ul>' + project.commits.map(commit => `<li><time datetime="${clean(commit.date)}" title="${clean(commit.date)}">${date(commit.date)}</time>${commit.sha ? `<a href="https://github.com/${clean(project.name)}/commit/${clean(commit.sha)}" target="_blank" rel="noopener">${clean(commit.title)} ${icon('external',12)}</a>` : '<span>' + clean(commit.title) + '</span>'}</li>`).join('') + '</ul>';
+}
+
+function tracklist() {
+  const firstActive = data.tracks.findIndex(track => track.total);
+  return data.tracks.map((track, i) => `<details class="track" ${i === firstActive ? 'open' : ''}>
+    <summary><span class="track-number">0${i+1}</span><div><strong>${quarterLabels[i]}</strong><span>${number(track.total)} commits · ${number(track.projects.length)} repositories</span></div><span class="track-toggle" aria-hidden="true">+</span></summary>
+    <div class="track-body">${track.projects.map((project, j) => `<details class="project" ${i === firstActive && j === 0 ? 'open' : ''}>
+      <summary><strong>${clean(project.name)}</strong><span>${number(project.count)} commits</span></summary>
+      <div class="project-body" data-quarter="${i}" data-project="${j}">${i === firstActive && j === 0 ? projectCommits(project) : ''}</div>
+    </details>`).join('') || '<p>No indexed public commits in this quarter.</p>'}</div></details>`).join('');
+}
+
+function render() {
+  const {monthly, streak, peak, active} = summary();
+  const max = Math.max(...monthly);
+  const loudest = monthly.indexOf(max);
+  const languages = Object.entries(data.languages).sort((a,b) => b[1] - a[1]);
+  const sizes = data.sizes.reduce((sum, count) => sum + count, 0);
+  const subtitle = data.demo ? 'SAMPLE MIX' : '@' + data.username;
+  const coverage = data.limited
+    ? `<p class="data-note">Loaded ${number(data.scannedMatches)} of ${number(data.searchMatches)} GitHub search matches. The recap counts each loaded commit once, even when it appears in multiple repos.</p>`
+    : '';
+  const pages = [
+    () => `<div class="story-split"><div><div class="eyebrow">${data.year} MIXTAPE · ${clean(subtitle)}</div><h1>Your year<br>on record.</h1><p>A mix for ${clean(data.name)}, pressed from public GitHub activity.</p>${stats([[data.commits,data.limited ? 'Commits found' : 'Commits'],[data.prs,'PRs opened'],[data.reviews ?? active,data.reviews == null ? 'Active days' : 'Reviews']])}</div>${cover('story-cover')}</div>`,
+    () => `<div class="eyebrow">PEAK VOLUME</div><h1>${max ? new Date(Date.UTC(2025,loudest,1)).toLocaleString('en',{month:'long',timeZone:'UTC'}) + ' was loud.' : 'A quiet year.'}</h1><p>${max ? number(max) + (data.limited ? ' commits found in the busiest month of this sample.' : ' indexed commits in your busiest month.') : 'No public commits surfaced for this year.'}</p>
+      <div class="bars" aria-label="Monthly commits">${monthly.map((amount,i) => `<div title="${months[i]}: ${amount} commits"><span class="bar ${max && amount === max ? 'peak' : ''}" style="--height:${max ? amount / max * 100 : 0}%"></span><span>${months[i]}</span></div>`).join('')}</div>
+      ${stats([[active,'Active days'],[streak,'Longest streak (days)'],[peak?.[1] ?? 0,peak ? 'Commits on ' + date(peak[0]) : 'Peak day']])}`,
+    () => `<div class="eyebrow">QUARTERLY TRACKLIST</div><h1>What you shipped.</h1><p>${data.demo ? 'Open a repository to see its dated commits.' : number(data.repositoryCount) + ' public repositories found. Open any repository to see its dated commits.'}</p><div class="tracklist">${tracklist()}</div>`,
+    () => `<div class="eyebrow">DEEP CUTS</div><h1>Behind the mix.</h1><div class="detail-grid"><section><h2>Project languages</h2><p>Primary languages of matching owned public repositories.</p>${languages.length ? languages.map(([name,count]) => `<div class="meter"><span>${clean(name)}</span><i style="--fill:${count / languages[0][1] * 100}%"></i><b>${count}</b></div>`).join('') : '<p>No matching repository languages found.</p>'}</section><section><h2>Commit sizes</h2><p>${sizes ? 'A sample of ' + sizes + ' commits, grouped by lines changed.' : 'Commit sizes are unavailable for this mix.'}</p>${sizes ? data.sizes.map((count,i) => `<div class="meter"><span>${['Under 50','50–249','250+'][i]}</span><i style="--fill:${count / sizes * 100}%"></i><b>${count}</b></div>`).join('') : ''}</section></div>`,
+    () => `<div class="eyebrow">LINER NOTES</div><h1>Drop your cover.</h1><div class="share-grid"><div class="share-card"><span>PUSHPRINT RECORDS <b>${data.year}</b></span><strong>@${clean(data.username)}</strong><p>${number(data.commits)} commits · ${number(streak)} day streak</p><span>${clean(languages.slice(0,3).map(([name]) => name).join(' / ') || 'PUBLIC GITHUB MIX')}</span></div><div><label for="notes">Add your own liner notes</label><textarea id="notes" maxlength="1200" rows="4" placeholder="What are you proudest of shipping?">${clean(notes[0])}</textarea><div class="share-actions"><button class="primary" id="download">${icon('download')} Cover PNG</button><button class="outline" id="markdown">Notes .md</button><button class="text-button" id="copy">Copy recap link ${icon('external',13)}</button></div><p id="status" role="status"></p></div></div>`,
+  ];
+  app.innerHTML = `<section class="player theme-${step}" aria-label="Recap player">
+    <div class="player-top"><span>${icon('record')} ${clean(subtitle)} · ${data.year}</span><a href="/" aria-label="Exit recap">×</a></div>
+    <nav class="progress" aria-label="Recap chapters">${chapters.map((title,i) => `<button data-step="${i}" class="${i <= step ? 'played' : ''}" aria-label="${title}" ${i === step ? 'aria-current="step"' : ''}></button>`).join('')}</nav>
+    <div class="slide">${pages[step]()}${coverage}</div>
+    <div class="controls"><button class="circle prev" aria-label="Previous track" ${step === 0 ? 'disabled' : ''}>${icon('back')}</button><span>${step + 1} / ${chapters.length} &nbsp;·&nbsp; ${chapters[step]}</span><button class="primary next">${step === 0 ? 'Play mix' : step === chapters.length-1 ? 'Replay' : 'Next track'} ${icon('arrow')}</button></div>
+  </section>`;
+  document.querySelectorAll('[data-step]').forEach(button => button.onclick = () => move(Number(button.dataset.step)));
+  app.querySelectorAll('.project').forEach(project => project.addEventListener('toggle', () => {
+    if (!project.open) return;
+    const body = project.querySelector('.project-body');
+    if (!body.hasChildNodes()) body.innerHTML = projectCommits(data.tracks[body.dataset.quarter].projects[body.dataset.project]);
+  }));
+  $('.prev').onclick = () => move(step - 1);
+  $('.next').onclick = () => move((step + 1) % chapters.length);
+  if (step === chapters.length - 1) {
+    $('#notes').oninput = event => {
+      notes[0] = event.target.value;
+      try { localStorage.setItem(notesKey(), JSON.stringify(notes)); } catch {}
+    };
+    $('#download').onclick = downloadCover;
+    $('#markdown').onclick = () => {
+      const lines = ['# ' + data.year + ' Pushprint — @' + data.username,
+        '', data.commits + ' commits · ' + streak + ' day streak', '', notes[0] || '', '', '## Tracklist', ''];
+      for (const [index, track] of data.tracks.entries()) {
+        lines.push('### ' + quarterLabels[index]);
+        for (const project of track.projects) {
+          lines.push('- ' + project.name + ' (' + project.count + ' commits)');
+          for (const commit of project.commits) lines.push('  - ' + commit.date.slice(0,10) + ' — ' + commit.title);
+        }
+      }
+      download(new Blob([lines.join('\n')], {type:'text/markdown'}), 'md');
+      $('#status').textContent = 'Liner notes downloaded.';
+    };
+    $('#copy').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(location.href);
+        $('#status').textContent = 'Recap link copied.';
+      } catch {
+        $('#status').textContent = 'Copy the recap URL from your address bar.';
+      }
+    };
+  }
+}
+
+function download(blob, extension) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'pushprint-' + data.username + '-' + data.year + '.' + extension;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function downloadCover() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1080;
+  const context = canvas.getContext('2d');
+  const recap = data;
+  const {streak} = summary();
+  context.fillStyle = '#c6b6fb';
+  context.fillRect(0,0,1080,1080);
+  const image = new Image();
+  image.src = '/cover.webp';
+  try {
+    await image.decode();
+    context.drawImage(image, 500, 100, 540, 540);
+  } catch {
+    context.fillStyle = '#1c1920';
+    context.beginPath();
+    context.arc(780,375,235,0,Math.PI*2);
+    context.fill();
+    context.fillStyle = '#d8f475';
+    context.beginPath();
+    context.arc(780,375,74,0,Math.PI*2);
+    context.fill();
+  }
+  if (recap !== data) return;
+  context.fillStyle = '#1c1920';
+  context.font = 'bold 45px monospace';
+  context.fillText('PUSHPRINT / ' + data.year, 65, 130);
+  context.font = 'bold 108px sans-serif';
+  context.fillText('On record.', 58, 723, 960);
+  context.font = 'bold 59px sans-serif';
+  context.fillText('@' + data.username, 65, 816, 950);
+  context.font = '36px monospace';
+  const highlights = [number(data.commits) + ' commits', ...(data.prs == null ? [] : [number(data.prs) + ' PRs']), streak + ' day streak'];
+  context.fillText(highlights.join(' / '), 65, 923, 950);
+  const languages = Object.entries(data.languages).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const label = data.demo ? 'SAMPLE MIX' : 'PUBLIC GITHUB MIX';
+  context.fillText([label, ...languages.map(([name]) => name)].join(' / '), 65, 1000, 950);
+  canvas.toBlob(blob => {
+    if (blob && recap === data && $('#status')) {
+      download(blob, 'png');
+      $('#status').textContent = 'Cover downloaded.';
+    }
+  });
+}
+
+function move(next) {
+  if (!data || next < 0 || next >= chapters.length || next === step) return;
+  step = next;
+  render();
+  $('.player').scrollIntoView({block:'nearest'});
+  $('[aria-current="step"]').focus({preventScroll:true});
+}
+document.addEventListener('keydown', event => {
+  if (event.target.matches('input,textarea,select') || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.key === 'ArrowRight') move(step + 1);
+  if (event.key === 'ArrowLeft') move(step - 1);
+});
+let touch;
+app.addEventListener('touchstart', event => {
+  const {clientX, clientY} = event.changedTouches[0];
+  touch = [clientX,clientY];
+}, {passive:true});
+app.addEventListener('touchend', event => {
+  if (!touch || event.target.closest('textarea,input,button,a,summary')) return;
+  const {clientX,clientY} = event.changedTouches[0];
+  if (Math.abs(clientX - touch[0]) > 65 && Math.abs(clientY - touch[1]) < 55) move(step + (clientX < touch[0] ? 1 : -1));
+  touch = null;
+}, {passive:true});
+$('#header-demo').onclick = sample;
+$('#connect').onclick = async () => {
+  if (viewer) {
+    const response = await fetch('/auth/logout', {method:'POST'});
+    if (response.ok) location.assign('/');
+  } else if (configured) location.assign('/auth/login');
+  else $('#connection').showModal();
+};
+window.addEventListener('popstate', route);
+route();
+fetch('/api/session').then(response => response.json()).then(session => {
+  viewer = session.user;
+  configured = session.configured;
+  if (viewer) {
+    $('#connect').textContent = 'Sign out @' + viewer.login;
+    if ($('#username') && !$('#username').value) $('#username').value = viewer.login;
+  }
+}).catch(() => {});

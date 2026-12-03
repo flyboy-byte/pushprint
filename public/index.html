@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f7f2">
+  <meta name="description" content="Turn your public GitHub commits into a mixtape of the projects you shipped.">
+  <title>Pushprint — Your code. On record.</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="site-header"><div class="shell header-inner">
+    <a class="brand" href="/" aria-label="Pushprint home"><span class="brand-icon" id="brand-icon"></span>pushprint<span class="brand-period">.</span></a>
+    <div class="header-actions"><button id="header-demo" class="plain-button">Sample mix <span aria-hidden="true">↗</span></button><button id="connect" class="outline">Connect GitHub</button></div>
+  </div></header>
+  <main id="app" class="shell"></main>
+  <footer class="site-footer"><div class="shell footer-inner"><span>© Pushprint</span><span>Built from public GitHub activity.</span></div></footer>
+  <dialog id="connection"><form method="dialog"><button class="close" aria-label="Close">×</button></form><h2>Connect GitHub</h2><p>The preview needs a GitHub OAuth app before it can connect your account. You can generate a mix from any public username in the meantime.</p><form method="dialog"><button class="primary">Got it</button></form></dialog>
+</body>
+</html>
