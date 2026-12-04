@@ -166,3 +166,12 @@ dialog p{line-height:1.5}
 #token-form .primary{margin-top:8px}
 .data-note p{margin-bottom:4px}
 .data-note ul{padding-left:17px;margin:5px 0 0}
+.private-area{margin-top:13px;padding:12px 14px;border:1px solid #c9b9ee;border-radius:10px;background:#eee8fb}
+.private-area p{margin:6px 0 0;font-size:13px;line-height:1.4}
+.private-area button{margin-top:9px;min-height:38px}
+.private-tag{display:inline-flex;align-items:center;gap:6px;font:500 10px var(--mono);letter-spacing:.08em}
+.player-tools{display:flex;align-items:center;gap:12px;flex-shrink:0}
+.soundtrack{display:grid;place-items:center;width:34px;height:34px;border:1px solid currentColor;border-radius:50%;background:transparent}
+.soundtrack[aria-pressed=true]{background:var(--ink);color:var(--lime)}
+.soundtrack[aria-pressed=true] svg{animation:beat-pulse .612s ease-in-out infinite alternate}
+@keyframes beat-pulse{from{transform:scaleY(.62)}to{transform:scaleY(1.1)}}

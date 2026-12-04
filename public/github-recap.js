@@ -88,7 +88,7 @@ async function scanSource(github, source, login, year, token) {
   const status = {source: source.name + (source.ref ? '@' + source.ref : ''), state: 'complete', commits: []};
   try {
     const repo = await github('/repos/' + source.name, token);
-    if (repo.private !== false) return {...status, state: 'unavailable'};
+    if (repo.private !== Boolean(source.private)) return {...status, state: 'unavailable'};
     const maxPages = token ? 20 : 5;
     for (let page = 1; page <= maxPages; page++) {
       const query = new URLSearchParams({

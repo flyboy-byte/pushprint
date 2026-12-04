@@ -59,3 +59,25 @@ test('repository inputs deduplicate and reject paths outside GitHub repos', () =
   assert.throws(() => parseSources('owner/..'), /owner\/repo/);
   assert.throws(() => parseSources(Array.from({length: 7}, (_, i) => 'owner/repo' + i).join(',')), /six/);
 });
+
+test('private history requires an explicit private source and rejects a public source for the same repo', async () => {
+  const repo = {...repository, private: true};
+  let historyCalls = 0;
+  const api = async path => {
+    if (path === '/users/alex') return {login: 'alex'};
+    if (path.startsWith('/search/')) return {total_count: 0, items: []};
+    if (path.startsWith('/users/alex/repos?')) return [];
+    if (path === '/repos/owner/project') return repo;
+    if (path.startsWith('/repos/owner/project/commits?')) {
+      historyCalls++;
+      return [row('authorized-private-commit')];
+    }
+    return {};
+  };
+  const publicResult = await recap(api, 'alex', 2026, 'test-token', parseSources('owner/project'));
+  assert.equal(publicResult.commits, 0);
+  assert.equal(historyCalls, 0);
+  const privateResult = await recap(api, 'alex', 2026, 'test-token', [{name: 'owner/project', private: true}]);
+  assert.equal(privateResult.commits, 1);
+  assert.equal(historyCalls, 1);
+});

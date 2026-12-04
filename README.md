@@ -1,39 +1,62 @@
+<div align="center">
+
+<img src="public/cover.webp" alt="An orange record sleeve and a black vinyl record on a lavender backdrop" width="300">
+
 # Pushprint
 
-Pushprint turns a public GitHub year into a mixtape. Play through the busiest month, quarterly project tracks with dated commits, languages, and sampled commit sizes. Add local liner notes and export a square PNG cover or a Markdown tracklist.
+**Your code. On record.**
 
-## Run locally
+A year of GitHub commits, pressed into a five-track mixtape.
 
-Use Node.js 24 or newer. Run `npm start` and visit http://localhost:3000. The sample mix works without GitHub access.
+[Play the sample mix](https://flyboy-byte.github.io/pushprint/?user=sample&demo=1) · [Make your own](https://flyboy-byte.github.io/pushprint/)
 
-## Enable GitHub sign-in
+[![Deploy to GitHub Pages](https://github.com/flyboy-byte/pushprint/actions/workflows/pages.yml/badge.svg)](https://github.com/flyboy-byte/pushprint/actions/workflows/pages.yml)
 
-Create a GitHub OAuth App with the app's public URL as its homepage and its `/auth/callback` URL as its authorization callback. Set these environment variables on the server and restart it.
+</div>
 
-| Variable | Value |
+## On the record
+
+| Track | What you get |
 | --- | --- |
-| `GITHUB_CLIENT_ID` | OAuth app client ID |
-| `GITHUB_CLIENT_SECRET` | OAuth app client secret |
-| `GITHUB_REDIRECT_URI` | Full registered callback URL, such as `http://localhost:3000/auth/callback` |
+| Cover | Your commit total, pull requests, and active days |
+| Peak Volume | Your busiest month, biggest day, and longest streak |
+| Tracklist | Repositories and dated commits, grouped by quarter |
+| Deep Cuts | Project languages and a sample of commit sizes |
+| Liner Notes | Your own notes, a square cover PNG, and a Markdown tracklist |
 
-GitHub sign-in loads the connected account and uses its token for API requests. The app requests `read:user` and looks up public activity. Sessions expire after eight hours or on restart. An optional server-side `GITHUB_TOKEN` can increase quotas for signed-out lookups.
+Enter a GitHub username and pick a year. Turn on the instrumental loop from the player and use the arrow keys or swipe to move between tracks.
 
-Live data uses GitHub's public search index, which may lag or omit work. Recap totals count unique loaded commit hashes. If a hash appears in multiple repositories, the recap prefers a non-fork, then a repository owned by the selected account. High-volume lookups split the year into quarters and split dense quarters into months. The tracklist includes every repository and commit returned by those requests and reports partial coverage when the query budget or GitHub limits leave gaps. GitHub commit search covers indexed public default branches. Language figures count matching owned repositories by primary language. Commit size figures use up to eight sampled commits. Liner notes stay in the current browser and go into the Markdown export.
+## Make it yours
 
-Run `npm run check` for syntax checks.
+1. Fork this repo and enable Actions in your fork.
+2. Set **Settings → Pages → Source** to **GitHub Actions**.
+3. Run **Deploy Pushprint to GitHub Pages** from the Actions tab. Future pushes to `main` build and deploy automatically.
 
-## GitHub Pages
+The public mix works as soon as Pages is live. Edit the copy and cover in `public/` to make the fork your own. The private mix is available to the account matching the Pages hostname. For a custom domain, set `pushprint-owner` in [`public/index.html`](public/index.html).
 
-GitHub Actions runs the Node checks, builds the static site to `dist/`, and deploys it from `main`. In the repository's **Settings → Pages**, set **Source** to **GitHub Actions**. You can also run the Pages workflow manually from the Actions tab.
+**Run locally** with Node.js 24 or newer.
 
-The Pages build fetches public activity directly from GitHub, so unauthenticated API limits apply. GitHub sign-in and server-side tokens require hosting the Node server separately. The sample mix and exports work on Pages.
+```sh
+npm start
+npm test
+```
 
-### Connect on Pages
+Open [localhost:3000](http://localhost:3000). Run `npm run build:pages` to build the static site to `dist/`.
 
-Choose **Connect GitHub** and enter a short-lived [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new). Choose **Public repositories** and leave additional permissions off. Pushprint checks your identity with GitHub and keeps the token in page memory. Reloading the tab or choosing **Disconnect** clears it. The token goes directly to the GitHub API over HTTPS and is excluded from recap links and exports.
+<details>
+<summary>Account connection and private mixes</summary>
 
-This is a personal-token connection for Pages. The hosted Node version supports the GitHub OAuth redirect flow.
+On Pages, **Connect GitHub** accepts a [short-lived fine-grained token](https://github.com/settings/personal-access-tokens/new). Public lookups work with public read access. For the owner’s private mix, select the repos in GitHub’s token settings and grant **Contents: Read**. Pushprint verifies the account, then offers one button to play a private mix with up to 12 accessible private repos, ordered by most recent push.
 
-### Fill gaps in a recap
+The browser sends the token directly to GitHub and clears it on reload or disconnect. Private mixes stay in the current tab without share links, exports, or saved notes.
 
-GitHub search covers indexed commits on public default branches. Use **Include specific repos or branches** to directly scan up to six public sources. Enter `owner/repo` for its default branch or `owner/repo@branch` for a different ref. Pushprint looks for commits by the selected GitHub author, merges both sources by commit hash, and lists partial or unavailable scans in the tracklist. Very busy repositories and GitHub request limits can still leave gaps. Direct scans use GitHub's dated commit history for each selected ref.
+The optional Node server also supports the GitHub OAuth redirect flow. Register an OAuth app with `/auth/callback` on the Node server’s URL and set `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `GITHUB_REDIRECT_URI` on that server.
+
+</details>
+
+<details>
+<summary>What the recap can see</summary>
+
+GitHub search covers indexed commits on public default branches. To fill gaps, add up to six public sources using `owner/repo` or `owner/repo@branch`. Private mixes add commits from the authorized repos’ default branches. The recap deduplicates by commit SHA, and the tracklist shows when a scan is incomplete or unavailable. Commit sizes are sampled and repository languages reflect available metadata.
+
+</details>

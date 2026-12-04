@@ -19,7 +19,7 @@ function cleanup(map) {
 
 const usernamePattern = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i;
 const assets = new Map([
-  ['/cover.webp', 'image/webp'], ['/app.js', 'text/javascript'], ['/github-recap.js', 'text/javascript'], ['/style.css', 'text/css'],
+  ['/beat.mp3', 'audio/mpeg'], ['/cover.webp', 'image/webp'], ['/app.js', 'text/javascript'], ['/github-recap.js', 'text/javascript'], ['/style.css', 'text/css'],
   ['/space.woff2', 'font/woff2'], ['/mono.woff2', 'font/woff2'],
 ]);
 
@@ -125,7 +125,7 @@ createServer(async (request, response) => {
     if (type === 'text/html') {
       body = body.toString().replace('<head>', '<head><base href="/"><meta name="pushprint-mode" content="server">');
     }
-    response.writeHead(200, {'Content-Type': type + (/^(font|image)\//.test(type) ? '' : '; charset=utf-8')}).end(body);
+    response.writeHead(200, {'Content-Type': type + (/^(audio|font|image)\//.test(type) ? '' : '; charset=utf-8')}).end(body);
   } catch {
     response.writeHead(500).end('Could not load app');
   }

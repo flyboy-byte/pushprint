@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f7f2">
+  <meta name="pushprint-owner" content="flyboy-byte">
   <meta name="description" content="Turn your public GitHub commits into a mixtape of the projects you shipped.">
   <title>Pushprint — Your code. On record.</title>
   <link rel="stylesheet" href="./style.css">
@@ -20,8 +21,8 @@
   <dialog id="token-dialog">
     <form method="dialog"><button class="close" aria-label="Close">×</button></form>
     <h2>Connect GitHub</h2>
-    <p>Use a short-lived fine-grained token with public read access. Pushprint sends it directly to GitHub and keeps it only in this tab until you reload or disconnect.</p>
-    <p><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a fine-grained token on GitHub ↗</a></p>
+    <p>Use a short-lived fine-grained token. For a private mix, select the repositories you want to include and grant Contents read access on GitHub. Pushprint keeps the token in this tab until you reload or disconnect.</p>
+    <p><a href="https://github.com/settings/personal-access-tokens/new?name=Pushprint&amp;expires_in=7&amp;contents=read" target="_blank" rel="noopener noreferrer">Create a fine-grained token on GitHub ↗</a></p>
     <form id="token-form" autocomplete="off">
       <label for="github-token">Fine-grained token</label>
       <input id="github-token" type="password" required autocomplete="off" spellcheck="false" placeholder="github_pat_…">
