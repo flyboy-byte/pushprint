@@ -1,0 +1,64 @@
+# Pushprint handoff
+
+## Current state
+
+- Repository and production branch are [flyboy-byte/pushprint on `main`](https://github.com/flyboy-byte/pushprint). The [public site](https://flyboy-byte.github.io/pushprint/) is deployed through GitHub Actions. A [sample mix](https://flyboy-byte.github.io/pushprint/?user=sample&demo=1) works without GitHub access.
+- The public site supports username and year lookup, direct public repo and branch scans, a searchable quarterly tracklist, a top-project spotlight, optional original audio, and shareable covers and tracklists. Its [README badge](https://flyboy-byte.github.io/pushprint/badge.svg) is a public entry into the owner's mix.
+- The Pages token connection is deployed. It accepts a fine-grained token for the current tab. The connected owner can play a private mix from repos that token can read.
+- The Node GitHub App flow is implemented and tested with mocked GitHub responses. There is no verified production OAuth callback deployment or real account test. The Pages build can link to a configured Node origin when there is one. See [Account connection and private mixes](../README.md#account-connection-and-private-mixes).
+
+## Product intent and references
+
+Pushprint tells a developer's year through the repos and commits behind it. The player moves from **Cover** to **Peak Volume**, **Tracklist**, **Deep Cuts**, and **Liner Notes**. The visual direction is a music recap with original vinyl artwork, short slides, and an optional beat. The private mix is for the site owner. Public username lookup and fork setup stay simple.
+
+Use adjacent projects as research:
+
+| Reference | Idea carried into Pushprint |
+| --- | --- |
+| [CommitRecap](https://pub.towardsai.net/i-built-commitrecap-so-your-github-year-reads-like-a-story-not-a-spreadsheet-72ffba1a8b04) | A visual sequence with a shareable ending. |
+| [GitHub Wrapped](https://github.com/deepdotspace/githubwrapped) | A standout project that people can recognize in their year. |
+| [Commit Story](https://github.com/sabahattink/commit-story) | Repository-level navigation and dated history. |
+| [codewrapped](https://github.com/ArkaKhorchidian/codewrapped) | Local Git history shows where a public GitHub index has blind spots. Pushprint keeps its current data sources inside GitHub. |
+| [ArtCraft Contributors](https://github.com/Silvertree2010/artcraft-contributors) | Separate a public README badge from a signed-in dashboard. ArtCraft uses a Node OAuth callback. Pushprint uses a GitHub App for selected-repo access in Node mode. |
+
+The owner clarified that these are references for improvements to Pushprint. Keep its own identity and the agreed mobile behavior. In particular, **What you shipped** opens with every quarter and repo collapsed.
+
+## How the pieces fit
+
+| File | Responsibility |
+| --- | --- |
+| [`public/index.html`](../public/index.html), [`public/style.css`](../public/style.css) | Page shell, connection dialogs, and responsive visuals. |
+| [`public/app.js`](../public/app.js) | Five-track player, routing, coverage continuation, connection UI, public exports, and local liner notes. |
+| [`public/github-recap.js`](../public/github-recap.js) | Shared GitHub query scheduling, direct scans, deduplication, and recap aggregation. |
+| [`server.js`](../server.js) | Node static and API routes, GitHub App authorization, and server-side owner checks. |
+| [`scripts/build-pages.js`](../scripts/build-pages.js) and [Pages workflow](../.github/workflows/pages.yml) | Produce `dist/`, generate the public badge, and optionally configure a link from Pages to a hosted Node sign-in. |
+| [`test/`](../test/) | Regression tests for coverage, repo access, and GitHub App OAuth with synthetic responses. |
+
+### Public counts and coverage
+
+- The discovery query searches public default-branch commits attributed to the selected GitHub user. Search results may lag, omit commits, hit GitHub's 1,000-result query cap, or be rate-limited. A recap is evidence for the data loaded, with coverage shown separately.
+- The initial pass splits busy years into date windows and works across quarters. **Continue scan** on Pages reuses successful search pages held in memory, adds smaller windows when needed, and can wait for a short rate-limit reset. Stopping a scan keeps the already displayed recap. A clean reload starts a new lookup.
+- **Search matches loaded** counts distinct repository-and-SHA pairs. **Commits found** counts unique SHAs after merging source scans. The same commit can appear in multiple repos, especially in copies or forks. Repository rows and quarterly counts use the chosen attribution for each SHA.
+- **Include specific repos or branches** directly scans up to six public sources using `owner/repo` or `owner/repo@branch`. This reaches refs outside default-branch search and reports partial or unavailable sources. Review coverage before treating a low number as absence of activity.
+- PR totals count authored public PRs opened that year. Language counts use available primary-language metadata for contributing repos. Commit size is a sample of up to eight commits. These measures answer different questions from total GitHub contributions.
+
+### Connection modes and privacy
+
+**Pages-only.** The browser calls the GitHub API directly. A fine-grained token stays in tab memory and clears on reload or disconnect. The app checks the returned GitHub login against the Pages host owner, or the configured `pushprint-owner` for custom domains. The owner can mix up to 12 recently pushed private repos accessible to the selected token. The app does not add that data to the public URL, exports, or local notes.
+
+**Node with a GitHub App.** `/auth/login` creates a short-lived state and PKCE verifier. The callback checks state, then submits the code and PKCE verifier to GitHub from the server and verifies the returned identity. The browser gets an opaque session cookie. Sessions are kept in process memory and expire within eight hours or when the server restarts. `/api/private` requires the configured owner and an App session. The server rechecks accessible installations and repos before scanning, and returns private responses with `Cache-Control: no-store`. The legacy OAuth App settings support public lookups.
+
+**Public badge.** Pages serves a generated SVG from the build. CI uses a public PR search and can fall back to a generic badge if GitHub search is unavailable. The badge never includes data from a signed-in private mix.
+
+## What has been verified
+
+- Local syntax checks, Node tests, and the Pages build pass. Mocked integration tests cover OAuth state, PKCE, session lifetime and access checks, and the public/private separation.
+- Browser checks exercised phone-sized playback, closed-by-default quarters and repos, repository filtering, public exports, token lifetime, and owner/guest isolation with synthetic data.
+- A simulated 3,200-match public lookup completed after a rate-limit retry without repeating the already fetched annual page. Production GitHub indexing and quotas can still leave real lookups incomplete.
+- GitHub Pages served the updated player and public badge. See the [player deployment](https://github.com/flyboy-byte/pushprint/actions/runs/47247293821) and [badge deployment](https://github.com/flyboy-byte/pushprint/actions/runs/47243860611).
+
+## Open work
+
+1. To activate one-click GitHub App sign-in, choose a reachable Node callback origin, register the App, install it only on approved repos with **Contents: Read**, and set the server credentials and optional Pages auth origin. The GitHub-only Pages deployment continues to use the token connection until a callback is configured.
+2. With the owner's authorization, test the real GitHub App consent, repo installation, private mix, and disconnect flow. Keep private repo names and commit contents out of test records.
+3. When investigating accuracy reports, ask for a public repo, branch, or commit example and check whether the gap is discovery, pagination, author attribution, or deduplication. Record the coverage for that run rather than promising a complete count.

@@ -45,8 +45,10 @@ npm test
 
 Open [localhost:3000](http://localhost:3000). Run `npm run build:pages` to build the static site to `dist/`.
 
+## Account connection and private mixes
+
 <details>
-<summary>Account connection and private mixes</summary>
+<summary>See connection options and setup</summary>
 
 On the Pages-only build, **Connect GitHub** accepts a [short-lived fine-grained token](https://github.com/settings/personal-access-tokens/new). The owner can include selected private repos with **Contents: Read**. The token goes directly to GitHub and stays in the tab until reload or disconnect. Private mixes have no share links, exports, or saved notes.
 
@@ -81,3 +83,7 @@ Copy this into your profile README. For a fork, substitute your Pages URL and Gi
 ```md
 [![Play my Pushprint mix](https://flyboy-byte.github.io/pushprint/badge.svg)](https://flyboy-byte.github.io/pushprint/?user=flyboy-byte)
 ```
+
+## Contribute
+
+[Contributor guide](CONTRIBUTING.md) · [Agent instructions](AGENTS.md) · [Project handoff](docs/HANDOFF.md)
