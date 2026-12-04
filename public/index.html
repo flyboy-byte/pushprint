@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f7f2">
-  <meta name="pushprint-owner" content="flyboy-byte">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="description" content="Turn your public GitHub commits into a mixtape of the projects you shipped.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Pushprint — Your code. On record.">
@@ -25,7 +25,8 @@
   <dialog id="token-dialog">
     <form method="dialog"><button class="close" aria-label="Close">×</button></form>
     <h2>Connect GitHub</h2>
-    <p>Use a short-lived fine-grained token. For a private mix, select the repositories you want to include and grant Contents read access on GitHub. Pushprint keeps the token in this tab until you reload or disconnect.</p>
+    <p>Use a short-lived fine-grained token. For a private mix, pick the repositories to include and grant Contents read access on GitHub.</p>
+    <p><strong>What this means:</strong> your browser sends the token to GitHub only. There is no Pushprint server in between, and it is forgotten when you reload or disconnect. Contents read access does let this page read code in the repos you pick; it uses it for commit history and line counts. <a href="https://github.com/flyboy-byte/pushprint/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">Read the code ↗</a> or <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener noreferrer">delete the token on GitHub ↗</a> when you are done.</p>
     <p><a href="https://github.com/settings/personal-access-tokens/new?name=Pushprint&amp;expires_in=7&amp;contents=read" target="_blank" rel="noopener noreferrer">Create a fine-grained token on GitHub ↗</a></p>
     <form id="token-form" autocomplete="off">
       <label for="github-token">Fine-grained token</label>

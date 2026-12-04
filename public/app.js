@@ -4,8 +4,6 @@ const serverMode = document.querySelector('meta[name="pushprint-mode"]')?.conten
 const coverUrl = new URL('./cover.webp', import.meta.url).href;
 const publicCache = new Map();
 const hostedAuth = document.querySelector('meta[name="pushprint-auth"]')?.content;
-const owner = (location.hostname.match(/^([a-z\d-]+)\.github\.io$/i)?.[1] ||
-  document.querySelector('meta[name="pushprint-owner"]')?.content || '').toLowerCase();
 const PRIVATE_REPO_LIMIT = 12;
 const beatUrl = new URL('./beat.mp3', import.meta.url).href;
 let beat;
@@ -131,12 +129,13 @@ let serverPrivate = false;
 let privateStatus = '';
 let privateLoading = false;
 
-function isOwner() {
-  return serverMode ? serverPrivate : !!browserToken && viewer?.login.toLowerCase() === owner;
+// On Pages anyone may mix what their own token can read. The Node server decides for itself.
+function canPlayPrivate() {
+  return serverMode ? serverPrivate : !!browserToken;
 }
 
 async function findPrivateRepos() {
-  if (!isOwner()) return;
+  if (!canPlayPrivate()) return;
   const token = browserToken;
   privateLoading = true;
   privateStatus = '';
@@ -170,7 +169,7 @@ async function findPrivateRepos() {
 
 function paintPrivateArea() {
   const area = $('#private-area');
-  if (!area || !isOwner()) return;
+  if (!area || !canPlayPrivate()) return;
   area.hidden = false;
   area.innerHTML = `<div><span class="private-tag">${icon('lock', 14)} YOUR SESSION</span>
     <p role="status">${privateLoading ? 'Checking which repos GitHub lets this token read…' : clean(privateStatus)}</p></div>
@@ -187,7 +186,7 @@ async function privateApi(year) {
 }
 
 async function playPrivate() {
-  if (!isOwner() || privateLoading || !privateCount) return;
+  if (!canPlayPrivate() || privateLoading || !privateCount) return;
   const token = browserToken;
   const year = Number($('#year').value);
   const username = viewer.login;
@@ -790,7 +789,7 @@ $('#token-form').onsubmit = async event => {
     publicCache.clear();
     updateConnection(true);
     $('#token-dialog').close();
-    if (isOwner()) findPrivateRepos();
+    if (canPlayPrivate()) findPrivateRepos();
     if (new URLSearchParams(location.search).has('user')) route();
   } catch (error) {
     if (attempt === connectAttempt && $('#token-dialog').open) $('#token-error').textContent = error.message;

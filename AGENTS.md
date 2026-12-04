@@ -7,7 +7,7 @@ Read the [README](README.md) for the product and setup, [CONTRIBUTING](CONTRIBUT
 - GitHub Pages is the public release. It must build and run as static files under a repository subpath, with relative assets and URL query parameters for shareable public mixes. Test a clean visit and a reload of a shared link.
 - The Node server serves the same UI and recap engine. It provides the OAuth callback and owner-only private API when configured. Pages needs no OAuth credentials for public recaps or the sample.
 - Keep recap normalization in `public/github-recap.js` so the browser and Node agree. `public/app.js` owns the player, UI state, and exports. `server.js` owns server-side authentication and access checks.
-- Keep setup easy for forks. The ordinary Pages deployment uses the fork's GitHub hostname for its owner. Custom domains and Node deployments have explicit owner settings.
+- Keep setup easy for forks. A Pages deployment needs no configuration. Node deployments have explicit owner settings.
 
 ## Preserve the experience
 
@@ -18,7 +18,7 @@ Read the [README](README.md) for the product and setup, [CONTRIBUTING](CONTRIBUT
 
 ## Protect private data
 
-- By default only the connected owner may request a private mix. `PUSHPRINT_PRIVATE=anyone` is an explicit opt-in where each account gets only its own. Node additionally requires a GitHub App session and checks the intersection of the user's and the app installation's repository access. Public repo inputs stay public even when the caller is authenticated.
+- On Pages anyone may play a private mix with their own token (owner's decision, 2026-12-03). The token and private data go between the visitor's browser and GitHub only: add no server, analytics or third-party request to that path, and keep the page's content security policy. The Node server stays owner-only unless `PUSHPRINT_PRIVATE=anyone` is set. It additionally requires a GitHub App session and checks the intersection of the user's and the app installation's repository access. Public repo inputs stay public even when the caller is authenticated.
 - Keep private results out of share URLs, PNGs, Markdown exports, saved notes, build artifacts, and the public badge. Keep browser tokens in tab memory and OAuth credentials and tokens on the server.
 - Use synthetic credentials and repositories in tests. Keep secrets and real private commit data out of fixtures, logs, screenshots, and commits.
 

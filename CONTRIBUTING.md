@@ -37,7 +37,7 @@ The built-in tests cover direct branch scans, deduplication, private repository 
 | Tracklist | Navigate to **What you shipped**. All quarters and repo histories start closed. Opening one quarter leaves repos closed. Search by repo or owner and check the empty state. |
 | Coverage | Exercise a capped or rate-limited search. **Continue scan** should reuse fetched pages, preserve the visible recap while scanning, and stop cleanly on **Stop scan** or navigation. Check that matches and unique commits stay distinct. |
 | Mobile player | At a phone-sized viewport, check header wrapping and the visibility of **Play mix** on the first screen. Try swipe, keyboard navigation, and the optional soundtrack. |
-| Private mix | Check owner and guest behavior with synthetic credentials. Verify that the public route cannot read a private repo, private mixes offer no exports, and private data stays out of URLs and storage after disconnect. |
+| Private mix | Check two accounts with synthetic credentials. Verify that the public route cannot read a private repo, private mixes offer no exports, and private data stays out of URLs and storage after disconnect. |
 | Fork and deploy | Build with no auth origin and with a test HTTPS `PUSHPRINT_AUTH_URL`. Check relative assets, the public badge, and that callback settings affect only the configured deployment. |
 
 ## Open a contribution

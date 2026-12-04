@@ -34,7 +34,7 @@ Enter a GitHub username and pick a year. Turn on the instrumental loop from the 
 2. Set **Settings → Pages → Source** to **GitHub Actions**.
 3. Run **Deploy Pushprint to GitHub Pages** from the Actions tab. Future pushes to `main` build and deploy automatically.
 
-The public mix works as soon as Pages is live. Edit the copy and cover in `public/` to make the fork your own. The private mix is available to the account matching the Pages hostname. For a custom domain, set `pushprint-owner` in [`public/index.html`](public/index.html).
+The public mix works as soon as Pages is live. Edit the copy and cover in `public/` to make the fork your own. Anyone can play their own private mix by connecting a token.
 
 **Run locally** with Node.js 24 or newer.
 
@@ -50,7 +50,7 @@ Open [localhost:3000](http://localhost:3000). Run `npm run build:pages` to build
 <details>
 <summary>See connection options and setup</summary>
 
-On the Pages-only build, **Connect GitHub** accepts a [short-lived fine-grained token](https://github.com/settings/personal-access-tokens/new). The owner can include selected private repos with **Contents: Read**. The token goes directly to GitHub and stays in the tab until reload or disconnect. Private mixes have no share links, exports, or saved notes.
+On the Pages-only build, **Connect GitHub** accepts a [short-lived fine-grained token](https://github.com/settings/personal-access-tokens/new). Anyone can include selected private repos of their own with **Contents: Read**. The token goes from the browser to GitHub only, with no server in between, and stays in the tab until reload or disconnect. That permission can read code in the selected repos; Pushprint uses it for commit history and line counts. Private mixes have no share links, exports, or saved notes.
 
 **Use one-click GitHub sign-in** by running the Node server and creating a [GitHub App](https://github.com/settings/apps/new). Give it **Contents: Read-only**, disable webhooks, restrict installation to your account, and install it on the repositories you want in the private mix. Set its user authorization callback to the server’s `/auth/callback`.
 
