@@ -2,6 +2,8 @@
 
 ## Current state
 
+Last deployment verified: 2026-12-03 (2026-12-04 UTC), backend v1.0.1 at `e4e3783`.
+
 - Repository and production branch are [flyboy-byte/pushprint on `main`](https://github.com/flyboy-byte/pushprint). The [hosted recap](https://pushprint.flyboybyte.com/recap/flyboy-byte) runs on Node. The [static Pages edition](https://flyboy-byte.github.io/pushprint/) is deployed through GitHub Actions. A [sample mix](https://flyboy-byte.github.io/pushprint/?user=sample&demo=1) works without GitHub access.
 - The public site supports username and year lookup, direct public repo and branch scans, a searchable quarterly tracklist, a top-project spotlight, optional original audio, and shareable covers and tracklists. Its [README badge](https://flyboy-byte.github.io/pushprint/badge.svg) is a public entry into the owner's mix.
 - The Pages token connection is deployed. It accepts a fine-grained token for the current tab. Anyone can play a private mix from repos their own token can read.
@@ -80,3 +82,9 @@ The owner clarified that these are references for improvements to Pushprint. Kee
 The [deployment guide](DEPLOY.md) covers the tagged Node archive, checksum, TLS proxy, health check, and rollback. See the [security review](SECURITY-AUDIT.md) for release fixes and host-side verification still open. The owner manages the VPS deployment separately from GitHub Pages.
 
 The public **Liner Notes** track can copy a year-pinned `<picture>` block for the selected user's profile README. Hosted instances point at their own card routes; Pages can use a configured Node origin or the official hosted card service. Private and sample mixes do not generate a profile embed.
+
+## Backend v1.0.1 deployment (2026-12-03)
+
+Installed the published v1.0.1 archive after verifying its SHA-256 checksum and running syntax checks, all 17 tests, and the Pages build under Node 24.15.0 on the VPS. `/opt/pushprint` now links to `/opt/pushprint-server-v1.0.1`; the previous installation is preserved at `/opt/pushprint-backup-pre-v1.0.1`. The existing systemd unit and external credentials remain in place. To roll back, replace the symlink with that backup directory and restart `pushprint.service`.
+
+Verified HTTPS health (`/healthz`), sample routes and data, themed card and badge responses, and signed-out private access rejection with `Cache-Control: no-store`. Hosted and Pages `app.js` hashes match the release. The Pages deployment and backend publication workflows succeeded for `e4e3783`. The proxy disables callback access logs and applies rate limits to auth and API routes. Browser automation was unavailable, so interactive playback, README copying, and real-account OAuth/private flows remain unverified in this deployment pass.
