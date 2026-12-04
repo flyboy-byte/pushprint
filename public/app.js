@@ -779,12 +779,8 @@ function download(blob, extension) {
 async function paintCard(card) {
   const canvas = $('.bside');
   const recap = data;
-  const meta = {
-    username: recap.username, year: recap.year,
-    tag: recap.demo ? 'SAMPLE MIX' : recap.privateMix ? 'PRIVATE' : 'B-SIDE',
-    footnote: recap.limited ? 'FROM ' + number(recap.commits) + ' COMMITS FOUND' : location.host.toUpperCase(),
-  };
-  await Promise.all([document.fonts.load('700 100px Space'), document.fonts.load('500 30px Plex')]).catch(() => {});
+  const meta = pictureMeta(recap);
+  await loadFonts();
   if (recap !== data || !canvas.isConnected) return;
   drawCard(canvas, card, meta);
   app.querySelectorAll('[data-save]').forEach(button => button.onclick = () => {
@@ -813,149 +809,35 @@ function saveImage(canvas, name, recap) {
   });
 }
 
-// The two pictures people post: a square cover and a 9:16 story. Art on top, the year's figures below.
+function pictureMeta(recap) {
+  return {
+    username: recap.username, year: recap.year,
+    tag: recap.demo ? 'SAMPLE MIX' : recap.privateMix ? 'PRIVATE' : 'PUBLIC MIX',
+    footnote: recap.limited ? 'FROM ' + number(recap.commits) + ' COMMITS FOUND' : location.host.toUpperCase(),
+  };
+}
+
+function loadFonts() {
+  return Promise.all([document.fonts.load('700 100px Space'), document.fonts.load('400 40px Space'), document.fonts.load('500 30px Plex')]).catch(() => {});
+}
+
+// The two pictures people post of the whole year: a 4:5 cover and a 9:16 story.
 async function downloadCover(story) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1080;
-  canvas.height = story ? 1920 : 1080;
-  const context = canvas.getContext('2d');
   const recap = data;
   const {monthly, streak, active} = summary();
   const image = new Image();
   image.src = coverUrl;
-  await Promise.all([
-    image.decode().catch(() => {}),
-    document.fonts.load('700 100px Space').catch(() => {}),
-    document.fonts.load('500 30px Plex').catch(() => {}),
-  ]);
+  await Promise.all([image.decode().catch(() => {}), loadFonts()]);
   if (recap !== data) return;
-  const ink = '#19171d';
-  const lime = '#ddf681';
-  const lilac = '#c8b7fa';
-  const write = (text, x, y, font, color, width = 950, align = 'left') => {
-    context.font = font;
-    context.fillStyle = color;
-    context.textAlign = align;
-    context.fillText(text, x, y, width);
-  };
-  const title = size => '700 ' + size + 'px Space, sans-serif';
-  const mono = size => '500 ' + size + 'px Plex, monospace';
-  if (story) {
-    // Layout from a friend's mock-up: spine lettering, art off the edge, figures stacked with icons.
-    context.fillStyle = lilac;
-    context.fillRect(0, 0, 1080, 1920);
-    if (image.naturalWidth) context.drawImage(image, 0, 60, 1000, 900, 140, 0, 1080, 972);
-    else {
-      context.fillStyle = ink;
-      context.beginPath();
-      context.arc(610, 486, 360, 0, Math.PI * 2);
-      context.fill();
-    }
-    context.save();
-    context.translate(88, 920);
-    context.rotate(-Math.PI / 2);
-    write('PUSHPRINT / ' + data.year, 0, 0, mono(48), ink, 760);
-    context.restore();
-    write('On record.', 134, 1130, title(168), ink, 900);
-    write('@' + data.username, 140, 1202, title(48), ink, 900);
-    const glyph = (name, x, y) => {
-      context.strokeStyle = ink;
-      context.lineWidth = 7;
-      context.lineCap = 'round';
-      context.beginPath();
-      const ring = (cx, cy) => { context.moveTo(cx + 11, cy); context.arc(cx, cy, 11, 0, Math.PI * 2); };
-      if (name === 'commit') {
-        ring(x + 35, y);
-        context.moveTo(x, y); context.lineTo(x + 24, y);
-        context.moveTo(x + 46, y); context.lineTo(x + 70, y);
-      } else if (name === 'pull') {
-        ring(x + 14, y - 22); ring(x + 14, y + 22); ring(x + 56, y + 22);
-        context.moveTo(x + 14, y - 11); context.lineTo(x + 14, y + 11);
-        context.moveTo(x + 56, y + 11); context.lineTo(x + 56, y - 8);
-        context.quadraticCurveTo(x + 56, y - 22, x + 36, y - 22);
-      } else {
-        context.roundRect(x + 6, y - 24, 58, 54, 8);
-        context.moveTo(x + 6, y - 6); context.lineTo(x + 64, y - 6);
-        context.moveTo(x + 20, y - 32); context.lineTo(x + 20, y - 20);
-        context.moveTo(x + 50, y - 32); context.lineTo(x + 50, y - 20);
-      }
-      context.stroke();
-    };
-    const rows = [['commit', number(data.commits), data.limited ? 'commits found' : 'commits'],
-      ...(data.prs == null ? [] : [['pull', number(data.prs), 'public PRs']]),
-      ['calendar', number(streak), 'day streak']];
-    rows.forEach(([name, value, label], index) => {
-      const y = 1310 + index * 130;
-      glyph(name, 140, y);
-      write(value, 260, y + 8, title(80), ink, 500);
-      write(label, 262, y + 48, mono(30), ink, 500);
-    });
-    const max = Math.max(...monthly, 1);
-    monthly.forEach((amount, index) => {
-      const bar = Math.max(6, amount / max * 110);
-      context.fillStyle = amount === max ? ink : '#19171d55';
-      context.beginPath();
-      context.roundRect(140 + index * 75, 1800 - bar, 62, bar, 6);
-      context.fill();
-      write('JFMAMJJASOND'[index], 171 + index * 75, 1836, mono(22), ink, 62, 'center');
-    });
-    write(data.demo ? 'SAMPLE MIX' : 'PUBLIC GITHUB MIX', 1030, 1885, mono(22), ink, 400, 'right');
-    saveImage(canvas, 'cover-story', recap);
-    return;
-  }
-  // The artwork's own backdrop, so it has no visible edge.
-  context.fillStyle = '#b896fd';
-  if (image.naturalWidth) {
-    context.drawImage(image, 0, 0, 1, 1, 0, 0, 1, 1);
-    const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
-    context.fillStyle = 'rgb(' + r + ',' + g + ',' + b + ')';
-  }
-  context.fillRect(0, 0, 1080, canvas.height);
-  const art = (x, y, width) => {
-    const height = width * .74;
-    if (image.naturalWidth) {
-      context.drawImage(image, 0, 130, 1000, 740, x, y, width, height);
-      return;
-    }
-    for (const [radius, color] of [[.36, ink], [.11, lime], [.012, ink]]) {
-      context.fillStyle = color;
-      context.beginPath();
-      context.arc(x + width / 2, y + height / 2, width * radius, 0, Math.PI * 2);
-      context.fill();
-    }
-  };
-  const bars = (x, y, width, height) => {
-    const max = Math.max(...monthly, 1);
-    const step = width / 12;
-    monthly.forEach((amount, index) => {
-      const bar = Math.max(6, amount / max * height);
-      context.fillStyle = amount === max ? lime : '#5b5368';
-      context.beginPath();
-      context.roundRect(x + index * step, y + height - bar, step - 10, bar, 6);
-      context.fill();
-      write('JFMAMJJASOND'[index], x + index * step + (step - 10) / 2, y + height + 34, mono(22), '#a9a3b5', step, 'center');
-    });
-  };
-  const label = data.demo ? 'SAMPLE MIX' : 'PUBLIC GITHUB MIX';
-  const language = Object.entries(data.languages).sort((a, b) => b[1] - a[1])[0]?.[0];
-  const facts = [[number(streak), 'DAY STREAK'], [number(active), 'ACTIVE DAYS'],
-    data.prs == null ? [language || '—', 'TOP LANGUAGE'] : [number(data.prs), 'PUBLIC PRS']];
-  const panel = top => {
-    context.fillStyle = ink;
-    context.beginPath();
-    context.roundRect(0, top, 1080, 1080 - top, [48, 48, 0, 0]);
-    context.fill();
-  };
-  write('PUSHPRINT / ' + data.year, 64, 82, mono(34), ink);
-  write(label, 1016, 82, mono(26), ink, 400, 'right');
-  art(170, 105, 740);
-  panel(668);
-  write('@' + data.username, 64, 748, title(48), lime, 520);
-  write(number(data.commits), 56, 895, title(150), '#fff', 540);
-  write(data.limited ? 'COMMITS FOUND' : 'COMMITS', 64, 940, mono(28), lilac);
-  bars(630, 730, 396, 175);
-  write(facts.map(([value, name]) => value + ' ' + name).join('   ·   '), 64, 1032, mono(25), '#fff', 952);
-  saveImage(canvas, 'cover', recap);
+  const canvas = document.createElement('canvas');
+  drawCard(canvas, {
+    id: 'cover', label: recap.year + ' mixtape', color: 'lav', headline: 'On record.',
+    line: number(recap.commits) + (recap.limited ? ' commits found' : ' commits') + ', one year.',
+    image, months: monthly,
+    columns: true, rows: [...(recap.prs == null ? [] : [['Public PRs', number(recap.prs)]]),
+      ['Active days', number(active)], ['Day streak', number(streak)]],
+  }, pictureMeta(recap), story ? 1920 : 1350);
+  saveImage(canvas, story ? 'cover-story' : 'cover', recap);
 }
 
 function move(next) {

@@ -2,7 +2,7 @@
 
 ## Current state
 
-Last deployment verified: 2026-12-04, v1.1.0.
+Last deployment verified: 2026-12-04, v1.2.0.
 
 - Production branch is [flyboy-byte/pushprint `main`](https://github.com/flyboy-byte/pushprint). The [hosted copy](https://pushprint.flyboybyte.com/recap/flyboy-byte) runs the Node server from a release archive (see [DEPLOY.md](DEPLOY.md)). The [Pages edition](https://flyboy-byte.github.io/pushprint/) deploys on every push to `main`.
 - Hosted: GitHub App sign-in open to anyone, private mixes, full public mixes with or without sign-in, `/card` and `/badge` for any account. The sample is a real torvalds 2026 snapshot.
@@ -10,11 +10,11 @@ Last deployment verified: 2026-12-04, v1.1.0.
 
 ## B-sides (v1.1.0, 2026-12-04)
 
-`public/bsides.js` picks the cards (opening track, peak week, signature day, comeback, gold record, year grooves) and draws them on one canvas, used for both the slide and the saved picture. A card with nothing to say is left out. Idea from a friend's GitLab rewind; the look stays Pushprint's. Private mixes show them without saving.
+`public/bsides.js` picks the cards (opening track, peak week, signature day, comeback, gold record, year grooves) and draws them on one canvas, used for both the slide and the saved picture. A card with nothing to say is left out. Idea from a friend's GitLab rewind. Owner's direction (2026-12-04): halfway between that and the earlier Pushprint look, neither copied; the point is to look cool for the few times anyone uses it. Each card has its own record object and a box of facts, and the cover and story exports are drawn by the same `drawCard()`. Private mixes show them without saving.
 
 ## Interface pass (2026-12-04)
 
-Every screen was reviewed in headless Chrome at 390x780 and 1280x800, with a faked session for signed-in states. The exported cover and story PNGs are drawn in `downloadCover()` in `public/app.js` with the page's own fonts; check them by eye after changing it, as no test covers drawing.
+Every screen was reviewed in headless Chrome at 390x780 and 1280x800, with a faked session for signed-in states. Every exported picture is drawn by `drawCard()` in `public/bsides.js`; check them by eye after changing it, as no test covers drawing.
 
 ## Built 2026-12-03
 

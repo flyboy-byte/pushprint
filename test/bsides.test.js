@@ -11,7 +11,7 @@ test('B-sides describe the opening commit, the comeback, the signature day and t
   const days = {'2026-01-02': 1, '2026-01-09': 2, '2026-03-06': 120};
   const cards = Object.fromEntries(bsides({days, tracks}).map(card => [card.id, card]));
   assert.equal(cards.opener.headline, 'Start the thing');
-  assert.equal(cards.opener.line, 'Jan 2 · a/b');
+  assert.deepEqual(cards.opener.rows, [['Pressed', 'Jan 2'], ['Repository', 'a/b']]);
   assert.equal(cards.comeback.headline, 'Back on Mar 6.');
   assert.equal(cards.comeback.big, '55');
   assert.equal(cards.weekday.headline, 'Fridays.');
