@@ -8,7 +8,7 @@
 
 A year of GitHub commits, pressed into a five-track mixtape.
 
-[Play the sample mix](https://flyboy-byte.github.io/pushprint/?user=sample&demo=1) · [Make your own](https://flyboy-byte.github.io/pushprint/)
+[Live site](https://flyboy-byte.github.io/pushprint/) · [Play the sample mix](https://flyboy-byte.github.io/pushprint/?user=sample&demo=1)
 
 [![Deploy to GitHub Pages](https://github.com/flyboy-byte/pushprint/actions/workflows/pages.yml/badge.svg)](https://github.com/flyboy-byte/pushprint/actions/workflows/pages.yml)
 
