@@ -202,7 +202,12 @@ async function handle(request, response) {
     if (states.size >= maxPending) states.delete(states.keys().next().value);
     const state = nonce();
     const verifier = nonce();
-    states.set(state, {verifier, expires: Date.now() + 600000});
+    const requested = url.searchParams.get('returnTo')?.match(/^\/recap\/([a-z\d-]+)\?year=(\d{4})$/i);
+    const year = Number(requested?.[2]);
+    const returnTo = requested && usernamePattern.test(requested[1]) && year >= 2008 && year <= currentYear
+      ? '/recap/' + requested[1] + '?year=' + year
+      : '/?connected=1';
+    states.set(state, {verifier, returnTo, expires: Date.now() + 600000});
     const params = new URLSearchParams({
       client_id: oauthId, state,
       code_challenge: createHash('sha256').update(verifier).digest('base64url'),
@@ -243,7 +248,7 @@ async function handle(request, response) {
       const key = nonce();
       const maxAge = Number.isFinite(expiresIn) && expiresIn > 0 ? Math.min(expiresIn, sessionMaxAge) : sessionMaxAge;
       sessions.set(key, {user: {login: user.login}, token, githubApp: !!appId, expires: Date.now() + maxAge * 1000});
-      response.writeHead(302, {Location: '/?connected=1', 'Set-Cookie': [cookie(sessionCookie, key, maxAge), cookie(stateCookie, '', 0)]}).end();
+      response.writeHead(302, {Location: pending.returnTo, 'Set-Cookie': [cookie(sessionCookie, key, maxAge), cookie(stateCookie, '', 0)]}).end();
     } catch {
       response.writeHead(302, {Location: '/?connection=failed', 'Set-Cookie': cookie(stateCookie, '', 0)}).end();
     }
@@ -300,7 +305,11 @@ async function handle(request, response) {
         if (mixCache.size >= maxMixes) mixCache.delete(mixCache.keys().next().value);
         const data = buildMix(viewer, () => {
           if (!viewer) publicBuilds.used++;
-          return recap(github, username, year, token, sources, {deep: true, exposeProfileCounts: !!viewer});
+          return recap(github, username, year, token, sources, {
+            deep: true, exposeProfileCounts: !!viewer,
+            publicPullsFallback: viewer && process.env.GITHUB_TOKEN && viewer.token !== process.env.GITHUB_TOKEN
+              ? path => github(path) : undefined,
+          });
         });
         entry = {expires: Date.now() + (viewer ? 600000 : 6 * 3600000), data};
         mixCache.set(key, entry);
@@ -340,7 +349,10 @@ async function handle(request, response) {
       const result = await buildMix(viewer, async () => {
         const sources = await appPrivateSources(viewer.token);
         return request.method === 'GET' || !sources.length ? {count: sources.length}
-          : recap(github, viewer.user.login, year, viewer.token, sources, {deep: true});
+          : recap(github, viewer.user.login, year, viewer.token, sources, {
+            deep: true, publicPullsFallback: process.env.GITHUB_TOKEN && viewer.token !== process.env.GITHUB_TOKEN
+              ? path => github(path) : undefined,
+          });
       });
       if (sessions.get(sessionKey) !== viewer || viewer.expires <= Date.now()) {
         response.writeHead(401).end(JSON.stringify({error: 'Your GitHub connection has expired. Sign in again.'}));

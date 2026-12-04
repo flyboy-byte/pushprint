@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {contributions, parseSources, recap} from '../public/github-recap.js';
+import {contributions, parseSources, publicPullRequestCount, recap} from '../public/github-recap.js';
 
 const repository = {full_name: 'owner/project', private: false, fork: false, default_branch: 'main', language: 'Rust'};
 const row = (sha, date = '2026-01-01T23:30:00-08:00') => ({
@@ -65,7 +65,11 @@ test('private history requires an explicit private source and rejects a public s
   let historyCalls = 0;
   const api = async path => {
     if (path === '/users/alex') return {login: 'alex'};
-    if (path.startsWith('/search/')) return {total_count: 0, items: []};
+    if (path.startsWith('/search/commits?')) return {total_count: 2, items: [
+      {...row('indexed-private'), repository: {...repo, full_name: 'owner/other-private'}},
+      {...row('indexed-internal'), repository: {...repository, visibility: 'internal'}},
+    ]};
+    if (path.startsWith('/search/issues?')) return {total_count: 0};
     if (path.startsWith('/users/alex/repos?')) return [];
     if (path === '/repos/owner/project') return repo;
     if (path.startsWith('/repos/owner/project/commits?')) {
@@ -79,6 +83,7 @@ test('private history requires an explicit private source and rejects a public s
   assert.equal(historyCalls, 0);
   const privateResult = await recap(api, 'alex', 2026, 'test-token', [{name: 'owner/project', private: true}]);
   assert.equal(privateResult.commits, 1);
+  assert.equal(privateResult.scannedMatches, 0);
   assert.equal(historyCalls, 1);
 });
 
@@ -121,4 +126,20 @@ test('repos GitHub counts higher than search returned are read directly', async 
   const result = await recap(api, 'alex', 2026, 'token');
   assert.equal(result.commits, 2);
   assert.equal(result.added, 1);
+});
+
+test('partial public PR counts can fall back and a confirmed zero skips retry', async () => {
+  let attempts = 0;
+  const fallback = async path => {
+    attempts++;
+    const query = new URL(path, 'https://api.github.com').searchParams.get('q');
+    assert.equal(query, 'author:alex is:public is:pr created:2026-01-01..2026-12-31');
+    return {total_count: 459};
+  };
+  assert.equal(await publicPullRequestCount(async () => ({total_count: 1, incomplete_results: true}),
+    'alex', 2026, 'test-token', {publicPullsFallback: fallback}), 459);
+  assert.equal(await publicPullRequestCount(async () => ({total_count: 0}),
+    'alex', 2026, 'test-token', {publicPullsFallback: fallback}), 0);
+  assert.equal(attempts, 1);
+  assert.equal(await publicPullRequestCount(async () => { throw new Error('limited'); }, 'alex', 2026), null);
 });

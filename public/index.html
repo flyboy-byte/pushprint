@@ -38,7 +38,8 @@
     <form method="dialog"><button class="close" aria-label="Close">×</button></form>
     <h2>Connect GitHub</h2>
     <p>Use a short-lived fine-grained token. For a private mix, pick the repositories to include and grant Contents read access on GitHub.</p>
-    <p><strong>What this means:</strong> your browser sends the token to GitHub only. There is no Pushprint server in between, and it is forgotten when you reload or disconnect. Contents read access does let this page read code in the repos you pick; it uses it for commit history and line counts. <a href="https://github.com/flyboy-byte/pushprint/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">Read the code ↗</a> or <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener noreferrer">delete the token on GitHub ↗</a> when you are done.</p>
+    <p>Your browser sends the token directly to GitHub and forgets it on reload or disconnect. Contents read access can read code in the repositories you select. Pushprint uses it for commit history and line counts.</p>
+    <p><a href="https://github.com/flyboy-byte/pushprint/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">Read the code ↗</a> · <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener noreferrer">Manage tokens on GitHub ↗</a></p>
     <p><a href="https://github.com/settings/personal-access-tokens/new?name=Pushprint&amp;expires_in=7&amp;contents=read" target="_blank" rel="noopener noreferrer">Create a fine-grained token on GitHub ↗</a></p>
     <form id="token-form" autocomplete="off">
       <label for="github-token">Fine-grained token</label>
