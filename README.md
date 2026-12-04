@@ -8,9 +8,9 @@
 
 A year of GitHub commits, pressed into a five-track mixtape.
 
-[Live site](https://flyboy-byte.github.io/pushprint/) · [Play the sample mix](https://flyboy-byte.github.io/pushprint/?user=sample&demo=1)
+[Live site](https://pushprint.flyboybyte.com/) · [Play the sample mix](https://pushprint.flyboybyte.com/recap/sample?demo=1)
 
-[![Play the public flyboy-byte mix](https://flyboy-byte.github.io/pushprint/badge.svg)](https://flyboy-byte.github.io/pushprint/?user=flyboy-byte)
+[![Play the public flyboy-byte mix](https://pushprint.flyboybyte.com/badge/flyboy-byte.svg)](https://pushprint.flyboybyte.com/recap/flyboy-byte)
 
 [![Deploy to GitHub Pages](https://github.com/flyboy-byte/pushprint/actions/workflows/pages.yml/badge.svg)](https://github.com/flyboy-byte/pushprint/actions/workflows/pages.yml)
 
@@ -95,22 +95,7 @@ Anyone can use the hosted card. Replace `octocat` with your username; add `?year
 
 A smaller badge is at `https://pushprint.flyboybyte.com/badge/octocat.svg`. Private repositories never appear on either.
 
-A fork's Pages build draws the same card for the fork owner. The animated record card shows the year's contributions, active days, longest streak and top public repo. The Pages workflow redraws it daily from the figures behind your profile graph. `card-2026.svg` pins a year.
-
-```html
-<a href="https://flyboy-byte.github.io/pushprint/?user=flyboy-byte">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="https://flyboy-byte.github.io/pushprint/card-light.svg">
-    <img src="https://flyboy-byte.github.io/pushprint/card.svg" alt="My year on Pushprint" width="495">
-  </picture>
-</a>
-```
-
-For the smaller badge, copy this. For a fork, substitute your Pages URL and GitHub username. The badge links to public activity and works for visitors without a connection. The Pages workflow refreshes the public pull-request count daily.
-
-```md
-[![Play my Pushprint mix](https://flyboy-byte.github.io/pushprint/badge.svg)](https://flyboy-byte.github.io/pushprint/?user=flyboy-byte)
-```
+A fork's Pages build also writes `card.svg`, `card-light.svg`, `card-<year>.svg` and `badge.svg` for the fork owner, redrawn daily. Use them from your Pages URL if you would rather not depend on the hosted copy.
 
 ## Contribute
 
