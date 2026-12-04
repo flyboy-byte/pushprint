@@ -1,25 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {renderBadge, renderCard, summarize} from '../lib/card.js';
+import {publicWidgetFigures, renderBadge, renderCard} from '../lib/card.js';
 
-const figures = {total: 1234, days: {'2026-01-01': 2, '2026-01-02': 3, '2026-03-05': 9}, repositories: [{name: 'a/<b>&', count: 2}]};
-
-test('card summarizes the calendar and escapes names', () => {
-  assert.deepEqual(summarize(figures.days).streak, 2);
-  const svg = renderCard({login: 'alex', year: 2026, figures});
-  assert.match(svg, /1,234/);
-  assert.match(svg, /a\/&lt;b&gt;&amp;/);
-  assert.doesNotMatch(svg, /<script|href=/);
+test('the cover is self-contained in both themes and escapes the login', () => {
+  const info = {login: 'a<b', year: 2026, figures: {commitMatches: 1234, prs: 50}};
+  for (const theme of ['dark', 'light']) {
+    const svg = renderCard(info, {theme, cover: 'dGVzdA=='});
+    assert.match(svg, new RegExp(theme === 'dark' ? '#19171d' : '#f8f7f2'));
+    assert.match(svg, /data:image\/webp;base64,dGVzdA==/);
+    assert.match(svg, /1,234/);
+    assert.match(svg, /a&lt;b/);
+    assert.doesNotMatch(svg, /<script|href="https?:/);
+  }
 });
 
-test('an empty year still renders', () => {
-  assert.doesNotMatch(renderCard({login: 'alex', year: 2026, figures: {total: 0, days: {}, repositories: []}}), /NaN|undefined/);
+test('unavailable counts stay blank and legitimate zeroes render', () => {
+  const empty = renderCard({login: 'alex', year: 2026, figures: null});
+  assert.match(empty, /PRESS PLAY TO EXPLORE/);
+  assert.doesNotMatch(empty, /COMMIT MATCHES|NaN|undefined/);
+  const zero = renderCard({login: 'alex', year: 2026, figures: {prs: 0}});
+  assert.match(zero, />0</);
+  assert.match(zero, /PUBLIC PRS OPENED/);
+  assert.match(renderBadge({login: 'alex', year: 2026, prs: 1234}), /2026 \/ 1,234 PUBLIC PRS/);
 });
 
-test('placeholder card and badge escape the login and show no numbers', () => {
-  const card = renderCard({login: 'a<b', year: 2026, figures: null});
-  assert.match(card, /a&lt;b/);
-  assert.doesNotMatch(card, /CONTRIBUTIONS|NaN|undefined/);
-  assert.match(renderBadge({login: 'alex', year: 2026, total: 1234}), /2026 \/ 1,234 CONTRIBUTIONS/);
-  assert.match(renderBadge({login: 'alex', year: 2026, total: null}), /PUBLIC MIX/);
+test('widgets only query visibility-filtered REST counts and omit incomplete totals', async () => {
+  const api = async path => {
+    const url = new URL(path, 'https://api.github.com');
+    assert.match(url.searchParams.get('q'), /author:alex is:public /);
+    if (url.pathname === '/search/commits') return {total_count: 9000, incomplete_results: true};
+    assert.equal(url.pathname, '/search/issues');
+    assert.match(url.searchParams.get('q'), /is:pr created:2026/);
+    return {total_count: 5};
+  };
+  assert.deepEqual(await publicWidgetFigures(api, 'alex', 2026, 'token'), {commitMatches: null, prs: 5});
 });

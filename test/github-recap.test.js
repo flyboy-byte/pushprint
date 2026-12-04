@@ -85,7 +85,7 @@ test('private history requires an explicit private source and rejects a public s
 test('profile figures need a token, drop private repo names, and fail soft', async () => {
   assert.equal(await contributions(async () => assert.fail('no request without a token'), 'alex', 2026), null);
   assert.equal(await contributions(async () => { throw new Error('down'); }, 'alex', 2026, 'token'), null);
-  const entry = (name, isPrivate, totalCount) => ({repository: {nameWithOwner: name, isPrivate}, contributions: {totalCount}});
+  const entry = (name, visibility, totalCount) => ({repository: {nameWithOwner: name, visibility}, contributions: {totalCount}});
   const api = async (path, token, init) => {
     assert.equal(path, '/graphql');
     assert.equal(init.method, 'POST');
@@ -95,7 +95,7 @@ test('profile figures need a token, drop private repo names, and fail soft', asy
       contributionCalendar: {totalContributions: 9, weeks: [{contributionDays: [
         {date: '2025-12-31', contributionCount: 4}, {date: '2026-01-01', contributionCount: 9}, {date: '2026-01-02', contributionCount: 0},
       ]}]},
-      commitContributionsByRepository: [entry('alex/secret', true, 9), entry('alex/open', false, 5)],
+      commitContributionsByRepository: [entry('alex/secret', 'PRIVATE', 9), entry('alex/staff', 'INTERNAL', 4), entry('alex/open', 'PUBLIC', 5)],
     }}}};
   };
   const result = await contributions(api, 'alex', 2026, 'token');
@@ -112,7 +112,7 @@ test('repos GitHub counts higher than search returned are read directly', async 
     if (path.startsWith('/users/alex/repos?')) return [];
     if (path === '/graphql') return {data: {user: {contributionsCollection: {
       contributionCalendar: {totalContributions: 2, weeks: []},
-      commitContributionsByRepository: [{repository: {nameWithOwner: 'owner/project', isPrivate: false}, contributions: {totalCount: 2}}],
+      commitContributionsByRepository: [{repository: {nameWithOwner: 'owner/project', visibility: 'PUBLIC'}, contributions: {totalCount: 2}}],
     }}}};
     if (path === '/repos/owner/project') return repository;
     if (path.startsWith('/repos/owner/project/commits?')) return [row('shared'), row('unindexed')];

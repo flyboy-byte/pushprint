@@ -21,30 +21,39 @@ globalThis.fetch = async (input, options) => {
   if (url.pathname.startsWith('/applications/')) return new Response(null, {status:204});
   if (url.pathname === '/graphql') {
     const {variables} = JSON.parse(options.body);
-    if (variables.login.toLowerCase() !== 'alex') return Response.json({data: {user: null}});
+    if (!['alex', 'flyboy-byte'].includes(variables.login.toLowerCase())) return Response.json({data: {user: null}});
     const year = variables.from.slice(0, 4);
     return Response.json({data: {user: {contributionsCollection: {
       totalCommitContributions: 5, totalPullRequestContributions: 0, totalPullRequestReviewContributions: 0,
       totalIssueContributions: 0, restrictedContributionsCount: 0,
       contributionCalendar: {totalContributions: 42, weeks: [{contributionDays: [{date: year + '-03-02', contributionCount: 4}]}]},
       commitContributionsByRepository: [
-        {repository: {nameWithOwner: 'alex/secret-plans', isPrivate: true}, contributions: {totalCount: 9}},
-        {repository: {nameWithOwner: 'alex/<tool>', isPrivate: false}, contributions: {totalCount: 4}},
+        {repository: {nameWithOwner: 'alex/secret-plans', visibility: 'PRIVATE'}, contributions: {totalCount: 9}},
+        {repository: {nameWithOwner: 'alex/<tool>', visibility: 'PUBLIC'}, contributions: {totalCount: 4}},
       ],
     }}}});
   }
   const owner = 'Bearer ghu_owner';
   const privateRepo = {full_name:'flyboy-byte/hidden-project', private:true, default_branch:'main', pushed_at:'2026-11-01T00:00:00Z'};
   if (url.pathname === '/user') return Response.json({login: token === owner ? 'flyboy-byte' : 'guest'});
-  if (url.pathname === '/user/installations' && token === owner) return Response.json({
-    total_count:2, installations:[{id:1, permissions:{contents:'read'}}, {id:2, permissions:{}}],
-  });
+  if (url.pathname === '/user/installations' && token === owner) {
+    await new Promise(resolve => setTimeout(resolve, 30));
+    return Response.json({total_count:2, installations:[{id:1, permissions:{contents:'read'}}, {id:2, permissions:{}}]});
+  }
   if (url.pathname === '/user/installations/1/repositories' && token === owner) return Response.json({
     total_count: 2, repositories: [privateRepo, {full_name:'flyboy-byte/public-project',private:false}],
   });
   if (url.pathname === '/user/installations/2/repositories') throw new Error('Unprivileged installation queried');
   if (url.pathname === '/users/flyboy-byte') return Response.json({login:'flyboy-byte', name:'Logan'});
   if (url.pathname === '/users/flyboy-byte/repos') return Response.json([]);
+  if (url.pathname.startsWith('/search/')) {
+    const query = url.searchParams.get('q') || '';
+    if (query.includes('author:alex')) {
+      if (!query.includes(' is:public ')) throw new Error('Widget must use public search');
+      return Response.json({total_count: url.pathname === '/search/commits' ? 96 : 7});
+    }
+    if (query.includes('author:nobody')) return new Response(null, {status:422});
+  }
   if (url.pathname.startsWith('/search/')) return Response.json({total_count:0, items:[]});
   if (url.pathname === '/repos/flyboy-byte/hidden-project' && token === owner) return Response.json(privateRepo);
   if (url.pathname === '/repos/flyboy-byte/hidden-project/commits' && token === owner) return Response.json([{
@@ -153,7 +162,13 @@ test('GitHub App OAuth verifies PKCE and limits private recaps to the authorized
     method: 'POST', headers: {...owner.headers, Origin: 'https://example.com'},
   });
   assert.equal(crossOrigin.status, 403);
-  const privateResponse = await request('/api/private?year=2026&username=guest', {method:'POST', headers:owner.headers});
+  const build = {method:'POST', headers:owner.headers};
+  const responses = await Promise.all([
+    request('/api/private?year=2026&username=guest', build),
+    request('/api/private?year=2026', build),
+  ]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 429]);
+  const privateResponse = responses.find(response => response.status === 200);
   assert.equal(privateResponse.headers.get('cache-control'), 'no-store');
   const mix = await privateResponse.json();
   assert.equal(mix.username, 'flyboy-byte');
@@ -162,6 +177,10 @@ test('GitHub App OAuth verifies PKCE and limits private recaps to the authorized
   assert.equal(commit.title, 'Private commit');
 
   assert.equal((await request('/api/recap?username=flyboy-byte&year=2026', owner)).status, 404);
+  assert.equal((await request('/auth/logout', {
+    method:'POST', headers:{...owner.headers, Origin:'https://example.com'},
+  })).status, 403);
+  assert.equal((await request('/api/session', owner).then(json)).user.login, 'flyboy-byte');
   await request('/auth/logout', {method:'POST', headers:owner.headers});
   assert.equal((await request('/api/private', owner)).status, 403);
 });
@@ -173,12 +192,13 @@ test('cards and badges work for any account and never show private repo names', 
   assert.match(card.headers.get('content-type'), /^image\/svg\+xml/);
   assert.match(card.headers.get('content-security-policy'), /default-src 'none'/);
   const svg = await card.text();
-  assert.match(svg, />42</);
-  assert.match(svg, /alex\/&lt;tool&gt;/);
-  assert.doesNotMatch(svg, /secret-plans/);
+  assert.match(svg, />96</);
+  assert.match(svg, /PUBLIC COMMIT MATCHES/);
+  assert.match(svg, /data:image\/webp;base64,/);
+  assert.doesNotMatch(svg, /secret-plans|CONTRIBUTIONS|>42</);
   assert.match(await request('/card/alex.svg?theme=light').then(response => response.text()), /#f8f7f2/);
-  assert.match(await request('/badge/alex.svg').then(response => response.text()), /42 CONTRIBUTIONS/);
-  assert.match(await request('/card/nobody.svg').then(response => response.text()), /Unreleased\./);
+  assert.match(await request('/badge/alex.svg').then(response => response.text()), /7 PUBLIC PRS/);
+  assert.match(await request('/card/nobody.svg').then(response => response.text()), /PRESS PLAY TO EXPLORE/);
   assert.equal((await request('/card/not_a%20name.svg')).status, 404);
   const page = await request('/recap/alex').then(response => response.text());
   assert.match(page, /og:title" content="@alex on record/);
@@ -187,7 +207,7 @@ test('cards and badges work for any account and never show private repo names', 
 test('without a server token, cards fall back and cache briefly', async t => {
   const request = await start(t, 31922, {GITHUB_TOKEN: '', GITHUB_APP_SLUG: 'pushprint-test', PUSHPRINT_PRIVATE: 'anyone'});
   const card = await request('/card/alex.svg');
-  assert.match(await card.text(), /Unreleased\./);
+  assert.match(await card.text(), /PRESS PLAY TO EXPLORE/);
   assert.equal(card.headers.get('cache-control'), 'public, max-age=300');
   const session = await request('/api/session').then(response => response.json());
   assert.equal(session.installUrl, 'https://github.com/apps/pushprint-test/installations/new');
@@ -211,6 +231,9 @@ test('without signing in, a full mix uses the server token and is shared', async
   const request = await start(t, 31924, {GITHUB_TOKEN: 'server-token'});
   const first = await request('/api/mix?username=flyboy-byte&year=2026');
   assert.equal(first.status, 200);
-  assert.equal((await first.json()).username, 'flyboy-byte');
+  const mix = await first.json();
+  assert.equal(mix.username, 'flyboy-byte');
+  assert.equal(mix.counted, null);
+  assert.equal(mix.reviews, null);
   assert.equal((await request('/api/mix?username=flyboy-byte&year=2026')).status, 200);
 });

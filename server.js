@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { contributions, parseSources, recap } from './public/github-recap.js';
-import { renderBadge, renderCard } from './lib/card.js';
+import { parseSources, recap } from './public/github-recap.js';
+import { publicWidgetFigures, renderBadge, renderCard } from './lib/card.js';
 
 const currentYear = new Date().getUTCFullYear();
 const sessions = new Map();
@@ -42,22 +42,26 @@ const figureCache = new Map();
 const mixCache = new Map();
 const maxMixes = 100;
 const publicBuildsPerHour = 40;
-let publicBuilds = {start: 0, used: 0, running: 0};
+let publicBuilds = {start: 0, used: 0};
+let activePublic = 0;
+let activeMixes = 0;
 const maxFigures = 2000;
-const lookupsPerMinute = 60;
+const lookupsPerMinute = 12;
 let lookupWindow = {start: 0, used: 0};
 const fonts = {
   space: (await readFile(new URL('./public/space.woff2', import.meta.url))).toString('base64'),
   mono: (await readFile(new URL('./public/mono.woff2', import.meta.url))).toString('base64'),
 };
+const cover = (await readFile(new URL('./public/cover.webp', import.meta.url))).toString('base64');
 const svgHeaders = {
   'Content-Type': 'image/svg+xml; charset=utf-8',
-  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; font-src data:",
+  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; frame-ancestors 'none'",
 };
 const securityHeaders = {
   'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   ...(secure ? {'Strict-Transport-Security': 'max-age=31536000'} : {}),
 };
 const nonce = () => randomBytes(32).toString('hex');
@@ -120,21 +124,41 @@ function featuredYear() {
   return new Date().getUTCMonth() < 3 ? currentYear - 1 : currentYear;
 }
 
-// Returns {figures, fresh}. figures is null for unknown accounts, without a token, or over the lookup budget.
+// A short pending/cache entry keeps repeated image requests from spending duplicate search calls.
 async function figuresFor(login, year) {
   const key = login.toLowerCase() + ':' + year;
+  const now = Date.now();
   const cached = figureCache.get(key);
-  if (cached && cached.expires > Date.now()) return cached;
-  if (!process.env.GITHUB_TOKEN) return {figures: null};
-  if (Date.now() - lookupWindow.start > 60000) lookupWindow = {start: Date.now(), used: 0};
-  if (lookupWindow.used >= lookupsPerMinute) return cached || {figures: null};
+  if (!process.env.GITHUB_TOKEN) return null;
+  if (cached && cached.expires > now) return cached.data;
+  if (now - lookupWindow.start > 60000) lookupWindow = {start: now, used: 0};
+  if (lookupWindow.used >= lookupsPerMinute) return cached?.data ?? null;
   lookupWindow.used++;
-  const figures = await contributions(github, login, year, process.env.GITHUB_TOKEN);
   cleanup(figureCache);
   if (figureCache.size >= maxFigures) figureCache.delete(figureCache.keys().next().value);
-  const entry = {figures, expires: Date.now() + (figures ? 6 * 3600000 : 600000)};
+  const entry = {expires: now + 60000};
+  entry.data = publicWidgetFigures(github, login, year, process.env.GITHUB_TOKEN).then(figures => {
+    entry.expires = Date.now() + (figures ? 6 * 3600000 : 600000);
+    return figures;
+  });
   figureCache.set(key, entry);
-  return entry;
+  return entry.data;
+}
+
+async function buildMix(viewer, build) {
+  if (activeMixes >= 6 || (viewer ? viewer.building : activePublic >= 3)) {
+    throw Object.assign(new Error('A mix is already building or Pushprint is busy. Try again shortly.'), {status: 429});
+  }
+  activeMixes++;
+  if (viewer) viewer.building = true;
+  else activePublic++;
+  try {
+    return await build();
+  } finally {
+    activeMixes--;
+    if (viewer) viewer.building = false;
+    else activePublic--;
+  }
 }
 
 // Revoking is best effort: the session is already gone if GitHub cannot be reached.
@@ -162,6 +186,10 @@ async function handle(request, response) {
   const session = sessions.get(sessionKey);
   const viewer = session?.expires > Date.now() ? session : null;
   const privateAvailable = !!viewer && viewer.githubApp && (openToAll || viewer.user.login.toLowerCase() === owner);
+  if (url.pathname === '/healthz' && ['GET', 'HEAD'].includes(request.method)) {
+    response.writeHead(200, {'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store'}).end('ok\n');
+    return;
+  }
   if (url.pathname === '/api/session') {
     response.setHeader('Cache-Control', 'no-store');
     response.writeHead(200, {'Content-Type': 'application/json'}).end(JSON.stringify({
@@ -222,6 +250,12 @@ async function handle(request, response) {
     return;
   }
   if (url.pathname === '/auth/logout' && request.method === 'POST') {
+    response.setHeader('Cache-Control', 'no-store');
+    if (request.headers.origin && (callbackUrl ? request.headers.origin !== callbackUrl.origin
+      : request.headers['sec-fetch-site'] !== 'same-origin')) {
+      response.writeHead(403).end();
+      return;
+    }
     sessions.delete(sessionKey);
     if (session) await revoke(session.token);
     response.writeHead(204, {'Set-Cookie': cookie(sessionCookie, '', 0)}).end();
@@ -232,6 +266,10 @@ async function handle(request, response) {
   // server's public-only token, cached and shared for six hours, with new builds capped. When it
   // cannot build, it answers {fallback: true} and the browser does the search-only pass itself.
   if (url.pathname === '/api/mix') {
+    if (request.method !== 'GET') {
+      response.writeHead(405, {Allow: 'GET'}).end();
+      return;
+    }
     response.setHeader('Content-Type', 'application/json; charset=utf-8');
     response.setHeader('Cache-Control', 'no-store');
     const fallback = message => response.writeHead(503).end(JSON.stringify({fallback: true, error: message}));
@@ -254,18 +292,19 @@ async function handle(request, response) {
       if (!entry) {
         if (!viewer) {
           if (Date.now() - publicBuilds.start > 3600000) publicBuilds = {start: Date.now(), used: 0};
-          if (publicBuilds.used >= publicBuildsPerHour || publicBuilds.running >= 3) {
+          if (publicBuilds.used >= publicBuildsPerHour) {
             fallback('Pushprint is busy. Showing a quick search instead.');
             return;
           }
-          publicBuilds.used++;
         }
         if (mixCache.size >= maxMixes) mixCache.delete(mixCache.keys().next().value);
-        if (!viewer) publicBuilds.running = (publicBuilds.running || 0) + 1;
-        const data = recap(github, username, year, token, sources, {deep: true});
+        const data = buildMix(viewer, () => {
+          if (!viewer) publicBuilds.used++;
+          return recap(github, username, year, token, sources, {deep: true, exposeProfileCounts: !!viewer});
+        });
         entry = {expires: Date.now() + (viewer ? 600000 : 6 * 3600000), data};
         mixCache.set(key, entry);
-        data.catch(() => mixCache.delete(key)).finally(() => { if (!viewer) publicBuilds.running--; });
+        data.catch(() => { if (mixCache.get(key) === entry) mixCache.delete(key); });
       }
       response.end(JSON.stringify(await entry.data));
     } catch (error) {
@@ -298,17 +337,16 @@ async function handle(request, response) {
       return;
     }
     try {
-      const sources = await appPrivateSources(viewer.token);
-      if (request.method === 'GET' || !sources.length) {
-        response.end(JSON.stringify({count: sources.length}));
-      } else {
-        const result = await recap(github, viewer.user.login, year, viewer.token, sources, {deep: true});
-        if (sessions.get(sessionKey) !== viewer || viewer.expires <= Date.now()) {
-          response.writeHead(401).end(JSON.stringify({error: 'Your GitHub connection has expired. Sign in again.'}));
-          return;
-        }
-        response.end(JSON.stringify(result));
+      const result = await buildMix(viewer, async () => {
+        const sources = await appPrivateSources(viewer.token);
+        return request.method === 'GET' || !sources.length ? {count: sources.length}
+          : recap(github, viewer.user.login, year, viewer.token, sources, {deep: true});
+      });
+      if (sessions.get(sessionKey) !== viewer || viewer.expires <= Date.now()) {
+        response.writeHead(401).end(JSON.stringify({error: 'Your GitHub connection has expired. Sign in again.'}));
+        return;
       }
+      response.end(JSON.stringify(result));
     } catch (error) {
       response.writeHead(error.status || 502).end(JSON.stringify({
         error: error.status ? error.message : 'GitHub could not load your private repositories.',
@@ -318,6 +356,10 @@ async function handle(request, response) {
   }
   const widget = url.pathname.match(/^\/(card|badge)\/([^/]+)\.svg$/);
   if (widget) {
+    if (!['GET', 'HEAD'].includes(request.method)) {
+      response.writeHead(405, {Allow: 'GET, HEAD'}).end();
+      return;
+    }
     const [, kind, login] = widget;
     const requested = Number(url.searchParams.get('year'));
     const year = Number.isInteger(requested) && requested >= 2008 && requested <= currentYear ? requested : featuredYear();
@@ -325,10 +367,10 @@ async function handle(request, response) {
       response.writeHead(404).end('Not found');
       return;
     }
-    const {figures} = await figuresFor(login, year);
+    const figures = await figuresFor(login, year);
     const svg = kind === 'card'
-      ? renderCard({login, year, figures}, {theme: url.searchParams.get('theme') === 'light' ? 'light' : 'dark', fonts})
-      : renderBadge({login, year, total: figures?.total ?? null});
+      ? renderCard({login, year, figures}, {theme: url.searchParams.get('theme') === 'light' ? 'light' : 'dark', fonts, cover})
+      : renderBadge({login, year, prs: figures?.prs});
     response.writeHead(200, {...svgHeaders, 'Cache-Control': 'public, max-age=' + (figures ? 3600 : 300)}).end(svg);
     return;
   }

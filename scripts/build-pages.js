@@ -1,6 +1,5 @@
 import { cp, readFile, writeFile } from 'node:fs/promises';
-import { contributions } from '../public/github-recap.js';
-import { renderBadge, renderCard } from '../lib/card.js';
+import { publicWidgetFigures, renderBadge, renderCard } from '../lib/card.js';
 
 const source = new URL('../public/', import.meta.url);
 const output = new URL('../dist/', import.meta.url);
@@ -25,36 +24,13 @@ if (!/^[a-z\d](?:[a-z\d-]{0,38})$/i.test(login)) throw new Error('Invalid reposi
 // Link previews need absolute URLs. Set PUSHPRINT_SITE_URL for a custom domain.
 const repository = process.env.GITHUB_REPOSITORY?.split('/')[1] || 'pushprint';
 const site = new URL(process.env.PUSHPRINT_SITE_URL || `https://${login.toLowerCase()}.github.io/${repository}/`);
-if (site.protocol !== 'https:' || /["<>]/.test(site.href)) throw new Error('PUSHPRINT_SITE_URL must be an HTTPS URL.');
+if (site.protocol !== 'https:' || site.username || site.password || site.search || site.hash) {
+  throw new Error('PUSHPRINT_SITE_URL must be an HTTPS site URL without credentials, query parameters, or a fragment.');
+}
 const base = site.href.replace(/\/?$/, '/');
 html = html.replace('<head>', `<head><meta property="og:url" content="${base}"><meta property="og:image" content="${base}og.png">`);
 await writeFile(index, html);
 const year = new Date().getUTCFullYear();
-let label = 'PUSHPRINT / PUBLIC MIX';
-if (process.env.GITHUB_ACTIONS === 'true') {
-  const headers = {Accept: 'application/vnd.github+json', 'User-Agent': 'Pushprint Pages build'};
-  if (process.env.GITHUB_TOKEN) headers.Authorization = 'Bearer ' + process.env.GITHUB_TOKEN;
-  const query = new URLSearchParams({
-    q: 'author:' + login + ' is:pr is:public created:' + year + '-01-01..' + year + '-12-31',
-    per_page: '1',
-  });
-  try {
-    const response = await fetch('https://api.github.com/search/issues?' + query, {
-      headers, redirect: 'error', signal: AbortSignal.timeout(8000),
-    });
-    if (response.ok) {
-      const result = await response.json();
-      if (Number.isInteger(result.total_count) && !result.incomplete_results) {
-        label = year + ' / ' + result.total_count.toLocaleString('en-US') + ' PUBLIC PRS';
-      }
-    }
-  } catch {
-    // The public link still works if GitHub search is temporarily unavailable.
-  }
-}
-await writeFile(new URL('badge.svg', output), renderBadge({login, year, total: null}).replace('PUSHPRINT / PUBLIC MIX', label));
-
-// Profile cards from GitHub's own figures. Without a token or on any failure, no card is written.
 const token = process.env.GITHUB_TOKEN;
 const api = async (path, auth, init) => {
   const response = await fetch('https://api.github.com' + path, {
@@ -64,6 +40,7 @@ const api = async (path, auth, init) => {
   if (!response.ok) throw new Error('GitHub ' + response.status);
   return response.json();
 };
+const cover = (await readFile(new URL('cover.webp', source))).toString('base64');
 const fonts = {
   space: (await readFile(new URL('space.woff2', source))).toString('base64'),
   mono: (await readFile(new URL('mono.woff2', source))).toString('base64'),
@@ -71,10 +48,12 @@ const fonts = {
 // In the first quarter the finished year is the one worth showing.
 const featured = new Date().getUTCMonth() < 3 ? year - 1 : year;
 for (const cardYear of [year, year - 1]) {
-  const figures = await contributions(api, login, cardYear, token);
-  if (!figures) continue;
+  const figures = await publicWidgetFigures(api, login, cardYear, token);
+  if (cardYear === featured) {
+    await writeFile(new URL('badge.svg', output), renderBadge({login, year: cardYear, prs: figures?.prs}));
+  }
   for (const theme of ['dark', 'light']) {
-    const svg = renderCard({login, year: cardYear, figures}, {theme, fonts});
+    const svg = renderCard({login, year: cardYear, figures}, {theme, fonts, cover});
     const suffix = theme === 'light' ? '-light' : '';
     await writeFile(new URL('card-' + cardYear + suffix + '.svg', output), svg);
     if (cardYear === featured) await writeFile(new URL('card' + suffix + '.svg', output), svg);

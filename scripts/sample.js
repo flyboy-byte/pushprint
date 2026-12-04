@@ -15,7 +15,7 @@ const api = async (path, auth, init) => {
   if (!response.ok) throw Object.assign(new Error('GitHub ' + response.status), {status: response.status});
   return response.json();
 };
-const mix = await recap(api, login, year, token, [], {deep: true, maxPages: 100});
+const mix = await recap(api, login, year, token, [], {deep: true, maxPages: 100, exposeProfileCounts: false});
 // The tracklist keeps every project but at most 40 dated commits each, so the file stays small.
 for (const track of mix.tracks) {
   for (const project of track.projects) project.commits = project.commits.slice(0, 40);

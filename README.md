@@ -1,18 +1,19 @@
 <div align="center">
 
-<img src="public/cover.webp" alt="An orange record sleeve and a black vinyl record on a lavender backdrop" width="300">
-
 # Pushprint
 
 **Your code. On record.**
 
 A year of GitHub commits, pressed into a five-track mixtape.
 
-[Live site](https://pushprint.flyboybyte.com/) · [Play the sample mix](https://pushprint.flyboybyte.com/recap/sample?demo=1)
+<a href="https://pushprint.flyboybyte.com/recap/flyboy-byte">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="https://pushprint.flyboybyte.com/card/flyboy-byte.svg?theme=light">
+    <img src="https://pushprint.flyboybyte.com/card/flyboy-byte.svg" alt="Play the flyboy-byte public Pushprint mix" width="495">
+  </picture>
+</a>
 
-[![Play the public flyboy-byte mix](https://pushprint.flyboybyte.com/badge/flyboy-byte.svg)](https://pushprint.flyboybyte.com/recap/flyboy-byte)
-
-[![Deploy to GitHub Pages](https://github.com/flyboy-byte/pushprint/actions/workflows/pages.yml/badge.svg)](https://github.com/flyboy-byte/pushprint/actions/workflows/pages.yml)
+[Play the sample](https://pushprint.flyboybyte.com/recap/sample?demo=1) · [Make my mix](https://pushprint.flyboybyte.com/) · [Download the Node server](https://github.com/flyboy-byte/pushprint/releases)
 
 </div>
 
@@ -28,7 +29,11 @@ A year of GitHub commits, pressed into a five-track mixtape.
 
 Enter a GitHub username and pick a year. Turn on the instrumental loop from the player and use the arrow keys or swipe to move between tracks.
 
-## Make it yours
+## Run your own copy
+
+Use the [Node release and deployment guide](docs/DEPLOY.md) for sign-in and per-user cards, or publish the dependency-free static build with GitHub Pages.
+
+### Fork and publish on Pages
 
 1. Fork this repo and enable Actions in your fork.
 2. Set **Settings → Pages → Source** to **GitHub Actions**.
@@ -62,14 +67,14 @@ On the Pages-only build, **Connect GitHub** accepts a [short-lived fine-grained 
 | `PUSHPRINT_OWNER` | Account allowed to use private mixes. Defaults to `flyboy-byte`. |
 | `PUSHPRINT_PRIVATE` | `owner` (default), or `anyone` to let each signed-in account play only its own private mix. The GitHub App must then be installable by any account. |
 | `GITHUB_APP_SLUG` | The App's name in its public URL (`github.com/apps/<slug>`), for the "choose repos" link. |
-| `GITHUB_TOKEN` | Optional read-only token for `/card/<login>.svg` and `/badge/<login>.svg`. Needs no repository access. Without it those show a placeholder. |
+| `GITHUB_TOKEN` | Optional public-only token for widget counts and full anonymous mixes. The cards still show the cover artwork without it. |
 | `HOST`, `PORT` | Listen address. Defaults to `127.0.0.1:3000`; put a TLS proxy in front for public use. |
 
 Run `npm start` with those server variables. Pushprint checks the signed-in account and gets private history from repos that the user and the installation can both read. A mix includes up to 50 of those repos, ordered by most recent push.
 
 For a public deployment, set the repository **Actions variable** `PUSHPRINT_AUTH_URL` to the Node server’s HTTPS origin. Rebuild Pages and its **Connect GitHub** button will open the same Pushprint interface with GitHub App sign-in. Keep the client secret with Node. Use a loopback callback for local use when you don’t have a public backend.
 
-Public recaps run in the visitor’s browser in both modes. The server uses `GITHUB_TOKEN` only for cards and badges: figures are cached for six hours and lookups are capped at 60 a minute. The legacy OAuth App settings (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`) only sign a visitor in.
+The hosted server can build a full public mix with a signed-in user’s token or with the server’s public-only token for anonymous visitors. Pages runs the public lookup directly in the browser. The hosted card uses visibility-filtered public search, caches figures for six hours, and caps new lookups. The legacy OAuth App settings (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`) only sign a visitor in.
 
 </details>
 
@@ -82,21 +87,21 @@ With a token, Pushprint also reads GitHub's own contribution figures, shows them
 
 ## Put your mix on your profile
 
-Anyone can use the hosted card. Replace `octocat` with your username; add `?year=2025` to pin a year.
+Copy this into your profile README. Replace `flyboy-byte` with your username. To pin a year, add it to the recap link and both image URLs.
 
 ```html
-<a href="https://pushprint.flyboybyte.com/recap/octocat">
+<a href="https://pushprint.flyboybyte.com/recap/flyboy-byte">
   <picture>
-    <source media="(prefers-color-scheme: light)" srcset="https://pushprint.flyboybyte.com/card/octocat.svg?theme=light">
-    <img src="https://pushprint.flyboybyte.com/card/octocat.svg" alt="My year on Pushprint" width="495">
+    <source media="(prefers-color-scheme: light)" srcset="https://pushprint.flyboybyte.com/card/flyboy-byte.svg?theme=light">
+    <img src="https://pushprint.flyboybyte.com/card/flyboy-byte.svg" alt="My year on Pushprint" width="495">
   </picture>
 </a>
 ```
 
-A smaller badge is at `https://pushprint.flyboybyte.com/badge/octocat.svg`. Private repositories never appear on either.
+A smaller badge is at `https://pushprint.flyboybyte.com/badge/flyboy-byte.svg`. The card uses the same vinyl artwork as the recap cover. Its two counts are public indexed commit matches and public PRs opened. The public recap deduplicates commit SHAs, so its total can differ.
 
 A fork's Pages build also writes `card.svg`, `card-light.svg`, `card-<year>.svg` and `badge.svg` for the fork owner, redrawn daily. Use them from your Pages URL if you would rather not depend on the hosted copy.
 
 ## Contribute
 
-[Contributor guide](CONTRIBUTING.md) · [Agent instructions](AGENTS.md) · [Project handoff](docs/HANDOFF.md)
+[Contributor guide](CONTRIBUTING.md) · [Agent instructions](AGENTS.md) · [Project handoff](docs/HANDOFF.md) · [Security](SECURITY.md)

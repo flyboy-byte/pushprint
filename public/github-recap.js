@@ -89,7 +89,7 @@ async function collectCommits(github, login, year, first, token, {deep = false, 
 const contributionQuery = `query($login:String!,$from:DateTime!,$to:DateTime!){user(login:$login){contributionsCollection(from:$from,to:$to){
 totalCommitContributions totalPullRequestContributions totalPullRequestReviewContributions totalIssueContributions restrictedContributionsCount
 contributionCalendar{totalContributions weeks{contributionDays{date contributionCount}}}
-commitContributionsByRepository(maxRepositories:100){repository{nameWithOwner isPrivate} contributions{totalCount}}}}}`;
+commitContributionsByRepository(maxRepositories:100){repository{nameWithOwner visibility} contributions{totalCount}}}}}`;
 
 // GitHub's own figures, as on the profile graph. Needs a token; returns null when unavailable.
 export async function contributions(github, login, year, token) {
@@ -111,7 +111,7 @@ export async function contributions(github, login, year, token) {
         .filter(day => day.contributionCount && day.date.startsWith(year + '-'))
         .map(day => [day.date, day.contributionCount])),
       repositories: data.commitContributionsByRepository
-        .filter(entry => !entry.repository.isPrivate)
+        .filter(entry => entry.repository.visibility === 'PUBLIC')
         .map(entry => ({name: entry.repository.nameWithOwner, count: entry.contributions.totalCount}))
         .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
     };
@@ -139,7 +139,7 @@ async function scanSource(github, source, login, year, token, maxPagesWithToken 
   const status = {source: source.name + (source.ref ? '@' + source.ref : ''), state: 'complete', commits: []};
   try {
     const repo = await github('/repos/' + source.name, token);
-    if (repo.private !== Boolean(source.private)) return {...status, state: 'unavailable'};
+    if (repo.private !== Boolean(source.private) || (!source.private && repo.visibility && repo.visibility !== 'public')) return {...status, state: 'unavailable'};
     const maxPages = token ? maxPagesWithToken : 5;
     for (let page = 1; page <= maxPages; page++) {
       const query = new URLSearchParams({
@@ -180,7 +180,7 @@ export async function recap(github, username, year, token, sources = [], options
   // so it reads the same repos but shows no public comparison.
   const privateMix = sources.some(source => source.private);
   const figures = await contributions(github, user.login, year, token);
-  const counted = privateMix ? null : figures;
+  const counted = privateMix || options.exposeProfileCounts === false ? null : figures;
   const previous = counted && year > 2008 ? await contributions(github, user.login, year - 1, token) : null;
   // Where GitHub counts more commits in a repo than search returned, read that repo's history directly.
   const found = new Map();
@@ -213,7 +213,7 @@ export async function recap(github, username, year, token, sources = [], options
   const repoPreference = repo => Number(!repo.fork) * 2 + Number(repo.full_name.toLowerCase().startsWith(user.login.toLowerCase() + '/'));
   for (const item of [...commits, ...scans.flatMap(scan => scan.commits)]) {
     const date = item.commit.author.date?.slice(0, 10);
-    if (!date?.startsWith(year + '-')) continue;
+    if (!date?.startsWith(year + '-') || (!privateMix && item.repository.private === true)) continue;
     const previous = unique.get(item.sha);
     if (!previous || repoPreference(item.repository) > repoPreference(previous.repository)) {
       unique.set(item.sha, item);

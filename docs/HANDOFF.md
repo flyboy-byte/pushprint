@@ -2,14 +2,14 @@
 
 ## Current state
 
-- Repository and production branch are [flyboy-byte/pushprint on `main`](https://github.com/flyboy-byte/pushprint). The [public site](https://flyboy-byte.github.io/pushprint/) is deployed through GitHub Actions. A [sample mix](https://flyboy-byte.github.io/pushprint/?user=sample&demo=1) works without GitHub access.
+- Repository and production branch are [flyboy-byte/pushprint on `main`](https://github.com/flyboy-byte/pushprint). The [hosted recap](https://pushprint.flyboybyte.com/recap/flyboy-byte) runs on Node. The [static Pages edition](https://flyboy-byte.github.io/pushprint/) is deployed through GitHub Actions. A [sample mix](https://flyboy-byte.github.io/pushprint/?user=sample&demo=1) works without GitHub access.
 - The public site supports username and year lookup, direct public repo and branch scans, a searchable quarterly tracklist, a top-project spotlight, optional original audio, and shareable covers and tracklists. Its [README badge](https://flyboy-byte.github.io/pushprint/badge.svg) is a public entry into the owner's mix.
 - The Pages token connection is deployed. It accepts a fine-grained token for the current tab. Anyone can play a private mix from repos their own token can read.
 - The Node GitHub App flow is implemented and tested with mocked GitHub responses. There is no verified production OAuth callback deployment or real account test. The Pages build can link to a configured Node origin when there is one. See [Account connection and private mixes](../README.md#account-connection-and-private-mixes).
 
 ## Built 2026-12-03
 
-Public recaps run in the browser in both modes; the Node server only signs in and serves private mixes. Server hardening, profile figures and gap scans, profile card, link preview, story export, native share, year-over-year line and default year. See [the scope](SCOPE.md) for what is left.
+Public recaps can run in the browser in both modes. Node also offers a server-built public mix when GitHub credentials and request limits permit it. Server hardening, profile figures and gap scans, profile card, link preview, story export, native share, year-over-year line and default year. See [the scope](SCOPE.md) for what is left.
 
 ## Address
 
@@ -60,7 +60,7 @@ The owner clarified that these are references for improvements to Pushprint. Kee
 
 **Node with a GitHub App.** `/auth/login` creates a short-lived state and PKCE verifier. The callback checks state, then submits the code and PKCE verifier to GitHub from the server and verifies the returned identity. The browser gets an opaque session cookie. Sessions are kept in process memory and expire within eight hours or when the server restarts. `/api/private` requires the configured owner and an App session. The server rechecks accessible installations and repos before scanning, and returns private responses with `Cache-Control: no-store`. The legacy OAuth App settings only sign a visitor in.
 
-**Public badge.** Pages serves a generated SVG from the build. CI uses a public PR search and can fall back to a generic badge if GitHub search is unavailable. The badge never includes data from a signed-in private mix.
+**Public widgets.** Node serves the multi-theme card and compact badge per account. Pages also generates static variants for the repository owner. Both render from public REST counts. The card shares the player’s cover art, and its commit-match count is distinct from the deduplicated mix total.
 
 ## What has been verified
 
@@ -74,3 +74,7 @@ The owner clarified that these are references for improvements to Pushprint. Kee
 1. Try a private mix with a real token, and have a second account try it.
 2. Full-year commit data for visitors without a token.
 3. Try the story export, share button and profile count lines in a real browser.
+
+## Backend v1.0.0
+
+The [deployment guide](DEPLOY.md) covers the tagged Node archive, checksum, TLS proxy, health check, and rollback. See the [security review](SECURITY-AUDIT.md) for release fixes and host-side verification still open. The owner manages the VPS deployment separately from GitHub Pages.
