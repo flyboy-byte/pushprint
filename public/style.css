@@ -204,3 +204,9 @@ dialog p{line-height:1.5}
 .connect-go{width:100%;height:52px;border-radius:30px;justify-content:space-between;padding-inline:22px}
 .connect-go span{display:inline-grid}
 .connect-fine{font:500 11px/1.4 var(--mono);letter-spacing:.04em;color:var(--muted);text-align:center;margin:12px 0 0}
+
+.profile-export{border-top:1px solid #19171d35;margin-top:18px;padding-top:16px}
+.profile-export label{font-size:16px;margin-bottom:3px}
+.profile-export p{font-size:13px;margin-bottom:10px}
+.profile-export textarea{display:block;font:500 12px/1.5 var(--mono);margin-bottom:8px}
+.profile-export #profile-status{margin:6px 0 0}

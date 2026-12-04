@@ -570,6 +570,40 @@ function standoutProject() {
   return [...totals].sort(([nameA, countA], [nameB, countB]) => countB - countA || nameA.localeCompare(nameB))[0];
 }
 
+function profileEmbed({username, year}) {
+  const cardSite = serverMode && location.protocol === 'https:' ? location.origin
+    : hostedAuth || 'https://pushprint.flyboybyte.com';
+  const login = encodeURIComponent(username);
+  const recap = new URL('/recap/' + login, cardSite);
+  const card = new URL('/card/' + login + '.svg', cardSite);
+  const light = new URL(card);
+  if (!serverMode && location.protocol === 'https:') {
+    recap.href = new URL(location.pathname, location.origin).href;
+    recap.searchParams.set('user', username);
+  }
+  recap.searchParams.set('year', year);
+  card.searchParams.set('year', year);
+  light.searchParams.set('year', year);
+  light.searchParams.set('theme', 'light');
+  return `<a href="${clean(recap.href)}">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="${clean(light.href)}">
+    <img src="${clean(card.href)}" alt="@${clean(username)}'s ${year} Pushprint recap" width="495">
+  </picture>
+</a>`;
+}
+
+function profileExport() {
+  if (data.demo || data.privateMix) return '';
+  return `<section class="profile-export">
+    <label for="profile-block">Profile README card</label>
+    <p>Paste this block into your GitHub profile README. It links to this public mix and follows the reader’s color theme.</p>
+    <textarea id="profile-block" rows="6" readonly spellcheck="false">${clean(profileEmbed(data))}</textarea>
+    <button class="outline" type="button" id="copy-profile">Copy README block</button>
+    <p id="profile-status" role="status"></p>
+  </section>`;
+}
+
 function render() {
   const {monthly, streak, peak, active} = summary();
   const max = Math.max(...monthly);
@@ -595,7 +629,7 @@ function render() {
       ${stats([[active,'Active days'],[streak,'Longest streak (days)'],[peak?.[1] ?? 0,peak ? 'Commits on ' + date(peak[0]) : 'Peak day']])}`,
     () => `<div class="eyebrow">QUARTERLY TRACKLIST</div><h1>What you shipped.</h1><p>${data.demo ? 'Open a repository to see its dated commits.' : number(data.repositoryCount) + (data.privateMix ? ' repositories found. Open any repository' : ' public repositories found. Open any repository') + ' to see its dated commits.'}</p><div class="repo-filter"><label for="repo-filter">Find a repository</label><input type="search" id="repo-filter" value="${clean(repositoryFilter)}" placeholder="Search by repo or owner"></div><div class="tracklist">${tracklist()}</div><p id="track-empty" role="status" hidden>No matching repositories.</p>`,
     () => `<div class="eyebrow">DEEP CUTS</div><h1>Behind the mix.</h1>${standout ? `<div class="standout"><span>${data.limited ? 'TOP PROJECT IN THIS SCAN' : 'TOP PROJECT'}</span><strong>${clean(standout[0])}</strong><span>${number(standout[1])} commits</span></div>` : ''}<div class="detail-grid"><section><h2>Project languages</h2><p>Primary languages of contributing repositories with available metadata.</p>${languages.length ? languages.map(([name,count]) => `<div class="meter"><span>${clean(name)}</span><i style="--fill:${count / languages[0][1] * 100}%"></i><b>${count}</b></div>`).join('') : '<p>No matching repository languages found.</p>'}</section><section><h2>Commit sizes</h2><p>${sizes ? 'A sample of ' + sizes + ' commits, grouped by lines changed.' : 'Commit sizes are unavailable for this mix.'}</p>${sizes ? data.sizes.map((count,i) => `<div class="meter"><span>${['Under 50','50–249','250+'][i]}</span><i style="--fill:${count / sizes * 100}%"></i><b>${count}</b></div>`).join('') : ''}</section></div>`,
-    () => data.privateMix ? `<div class="eyebrow">PRIVATE SESSION</div><h1>For your ears only.</h1><p>This mix includes private repository activity. View it in this tab, or go back and play the public mix to export a cover or tracklist.</p><a class="outline" href="./">Back to public recaps</a>` : `<div class="eyebrow">LINER NOTES</div><h1>Drop your cover.</h1><div class="share-grid"><div class="share-card"><span>PUSHPRINT RECORDS <b>${data.year}</b></span><strong>@${clean(data.username)}</strong><p>${number(data.commits)} commits · ${number(streak)} day streak</p><span>${clean(languages.slice(0,3).map(([name]) => name).join(' / ') || 'PUBLIC GITHUB MIX')}</span></div><div><label for="notes">Add your own liner notes</label><textarea id="notes" maxlength="1200" rows="4" placeholder="What are you proudest of shipping?">${clean(notes[0])}</textarea><div class="share-actions"><button class="primary" id="download">${icon('download')} Cover PNG</button><button class="outline" id="story">Story PNG</button><button class="outline" id="markdown">Notes .md</button><button class="text-button" id="copy">Share recap ${icon('share',13)}</button></div><p><a href="./">Make your own mix</a></p><p id="status" role="status"></p></div></div>`,
+    () => data.privateMix ? `<div class="eyebrow">PRIVATE SESSION</div><h1>For your ears only.</h1><p>This mix includes private repository activity. View it in this tab, or go back and play the public mix to export a cover or tracklist.</p><a class="outline" href="./">Back to public recaps</a>` : `<div class="eyebrow">LINER NOTES</div><h1>Drop your cover.</h1><div class="share-grid"><div class="share-card"><span>PUSHPRINT RECORDS <b>${data.year}</b></span><strong>@${clean(data.username)}</strong><p>${number(data.commits)} commits · ${number(streak)} day streak</p><span>${clean(languages.slice(0,3).map(([name]) => name).join(' / ') || 'PUBLIC GITHUB MIX')}</span></div><div><label for="notes">Add your own liner notes</label><textarea id="notes" maxlength="1200" rows="4" placeholder="What are you proudest of shipping?">${clean(notes[0])}</textarea><div class="share-actions"><button class="primary" id="download">${icon('download')} Cover PNG</button><button class="outline" id="story">Story PNG</button><button class="outline" id="markdown">Notes .md</button><button class="text-button" id="copy">Share recap ${icon('share',13)}</button></div><p><a href="./">Make your own mix</a></p><p id="status" role="status"></p></div></div>${profileExport()}`,
   ];
   app.innerHTML = `<section class="player theme-${step}" aria-label="Recap player">
     <div class="player-top"><span>${icon('record')} ${clean(subtitle)} · ${data.year}</span><div class="player-tools"><button id="soundtrack" class="soundtrack" type="button">${icon('audio', 17)}</button><a href="./" aria-label="Exit recap">×</a></div></div>
@@ -646,6 +680,19 @@ function render() {
       }
       download(new Blob([lines.join('\n')], {type:'text/markdown'}), 'md');
       $('#status').textContent = 'Liner notes downloaded.';
+    };
+    const copyProfile = $('#copy-profile');
+    if (copyProfile) copyProfile.onclick = async () => {
+      const block = $('#profile-block');
+      const status = $('#profile-status');
+      try {
+        await navigator.clipboard.writeText(block.value);
+        status.textContent = 'README block copied.';
+      } catch {
+        block.focus();
+        block.select();
+        status.textContent = 'Block selected. Copy it to your clipboard.';
+      }
     };
     $('#copy').onclick = async () => {
       if (navigator.share) {

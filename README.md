@@ -87,7 +87,7 @@ With a token, Pushprint also reads GitHub's own contribution figures, shows them
 
 ## Put your mix on your profile
 
-Copy this into your profile README. Replace `flyboy-byte` with your username. To pin a year, add it to the recap link and both image URLs.
+Open a public mix, then in **Liner Notes** choose **Copy README block** for that username and year. Paste it into the README of your profile repository. You can also start with this example. Replace `flyboy-byte` with your username. To pin a year, add it to the recap link and both image URLs.
 
 ```html
 <a href="https://pushprint.flyboybyte.com/recap/flyboy-byte">

@@ -78,3 +78,5 @@ The owner clarified that these are references for improvements to Pushprint. Kee
 ## Backend v1.0.0
 
 The [deployment guide](DEPLOY.md) covers the tagged Node archive, checksum, TLS proxy, health check, and rollback. See the [security review](SECURITY-AUDIT.md) for release fixes and host-side verification still open. The owner manages the VPS deployment separately from GitHub Pages.
+
+The public **Liner Notes** track can copy a year-pinned `<picture>` block for the selected user's profile README. Hosted instances point at their own card routes; Pages can use a configured Node origin or the official hosted card service. Private and sample mixes do not generate a profile embed.
