@@ -4,6 +4,14 @@
 
 **Report:** Mobile screenshots of the signed-in **public** mix for `@flyboy-byte`, year 2026. The first report covers Cover and Peak Volume. Follow-up screenshots compare Peak Volume and the Quarterly Tracklist at the same phone size. Values below are from that view unless identified as a separate public check. [Hosted 2026 recap](https://pushprint.flyboybyte.com/recap/flyboy-byte?year=2026)
 
+## Priority — sign-in and private history
+
+The screenshots show a connected account and a Cover that says “pressed from public GitHub activity.” The owner connects GitHub to see their private work in the recap. The report leaves repo access and the private mix entry point unverified.
+
+The hosted public recap URL stays public when the viewer signs in. The current **Play my private mix** action is on the home screen and appears after the connected account has eligible repositories. The private mix reads authorized default-branch commit history, while **PRs opened** still uses public search and the Cover falls back to **Active days** in the review slot. [Connection and private entry point](../public/app.js#L140-L217) · [Recap metric sources](../public/github-recap.js#L164-L188)
+
+A follow-up should make it clear, on the signed-in user's own recap, how to include private history for the selected year. A mix with access should identify what it includes, and the UI should explain when the app has no authorized private repositories. Verify the behavior with synthetic public and private repos, with and without permission. Keep share links, profile cards, and exports on the public mix, and label any metric that still counts only public activity.
+
 ## Observed
 
 | Area | Evidence | What needs explaining |
@@ -28,7 +36,7 @@ The public card returned **3,224 public commit matches** and **459 public PRs op
 
 ## Triage notes
 
-1. **Start with the blank PR count.** Both surfaces search for public PRs authored by the selected account and created in the selected year. The recap turns a failed lookup into an unavailable value, while the card uses a separate server lookup and can reuse a cached result. Record the signed-in lookup outcome before assigning a cause. A successful same-scope check should show a count, including a real zero, and an unavailable lookup should remain distinguishable. [Recap lookup](../public/github-recap.js#L164-L175) · [Card lookup](../lib/card.js#L12-L31)
+1. **Then check the blank PR count.** Both surfaces search for public PRs authored by the selected account and created in the selected year. The recap turns a failed lookup into an unavailable value, while the card uses a separate server lookup and can reuse a cached result. Record the signed-in lookup outcome before assigning a cause. A successful same-scope check should show a count, including a real zero, and an unavailable lookup should remain distinguishable. [Recap lookup](../public/github-recap.js#L164-L175) · [Card lookup](../lib/card.js#L12-L31)
 2. **Account for the 164-commit difference.** The displayed ratio is 94.0%. Compare one public repository or a small set of public SHAs first, then check which rows were omitted by scan limits, dates, author matching, visibility, or deduplication. If a gap remains, the recap should identify the coverage it can substantiate. [Recap totals and coverage](../public/github-recap.js#L270-L281)
 3. **Keep review and year-over-year comparisons separate.** The cover uses GitHub's profile review count and contribution calendar when those figures are available. Confirm which review activity counts, and compare the same time cutoff if evaluating 2026 against 2025. Use the loaded commit days to verify the month, peak day, and streak on Peak Volume. [GitHub profile totals](../public/github-recap.js#L89-L115) · [Peak Volume calculation](../public/app.js#L508-L524)
 4. **Reproduce the 2/5 → 3/5 spacing change.** At one phone size, start on Peak Volume with the same scroll position and browser address bar state. Tap Next into What You Shipped with all quarters closed, then tap Back. Compare the progress row and the distance from the navigation controls to the bottom of the visible page. The two tracks should have consistent vertical framing and navigation placement. The longer tracklist and full coverage note should remain reachable by scrolling. Repeat with the address bar expanded and collapsed, then check the other tracks.
