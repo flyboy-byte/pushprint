@@ -10,6 +10,8 @@ A year of GitHub commits, pressed into a five-track mixtape.
 
 [Live site](https://flyboy-byte.github.io/pushprint/) · [Play the sample mix](https://flyboy-byte.github.io/pushprint/?user=sample&demo=1)
 
+[![Play the public flyboy-byte mix](https://flyboy-byte.github.io/pushprint/badge.svg)](https://flyboy-byte.github.io/pushprint/?user=flyboy-byte)
+
 [![Deploy to GitHub Pages](https://github.com/flyboy-byte/pushprint/actions/workflows/pages.yml/badge.svg)](https://github.com/flyboy-byte/pushprint/actions/workflows/pages.yml)
 
 </div>
@@ -46,11 +48,22 @@ Open [localhost:3000](http://localhost:3000). Run `npm run build:pages` to build
 <details>
 <summary>Account connection and private mixes</summary>
 
-On Pages, **Connect GitHub** accepts a [short-lived fine-grained token](https://github.com/settings/personal-access-tokens/new). Public lookups work with public read access. For the owner’s private mix, select the repos in GitHub’s token settings and grant **Contents: Read**. Pushprint verifies the account, then offers one button to play a private mix with up to 12 accessible private repos, ordered by most recent push.
+On the Pages-only build, **Connect GitHub** accepts a [short-lived fine-grained token](https://github.com/settings/personal-access-tokens/new). The owner can include selected private repos with **Contents: Read**. The token goes directly to GitHub and stays in the tab until reload or disconnect. Private mixes have no share links, exports, or saved notes.
 
-The browser sends the token directly to GitHub and clears it on reload or disconnect. Private mixes stay in the current tab without share links, exports, or saved notes.
+**Use one-click GitHub sign-in** by running the Node server and creating a [GitHub App](https://github.com/settings/apps/new). Give it **Contents: Read-only**, disable webhooks, restrict installation to your account, and install it on the repositories you want in the private mix. Set its user authorization callback to the server’s `/auth/callback`.
 
-The optional Node server also supports the GitHub OAuth redirect flow. Register an OAuth app with `/auth/callback` on the Node server’s URL and set `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `GITHUB_REDIRECT_URI` on that server.
+| Server variable | Value |
+| --- | --- |
+| `GITHUB_APP_CLIENT_ID` | GitHub App client ID |
+| `GITHUB_APP_CLIENT_SECRET` | GitHub App client secret, stored on the server |
+| `GITHUB_REDIRECT_URI` | Registered callback, such as `http://localhost:3000/auth/callback` |
+| `PUSHPRINT_OWNER` | Account allowed to use private mixes. Defaults to `flyboy-byte`. |
+
+Run `npm start` with those server variables. Pushprint checks the signed-in account and gets private history from repos that the user and the installation can both read. A mix includes up to 12 of those repos, ordered by most recent push.
+
+For a public deployment, set the repository **Actions variable** `PUSHPRINT_AUTH_URL` to the Node server’s HTTPS origin. Rebuild Pages and its **Connect GitHub** button will open the same Pushprint interface with GitHub App sign-in. Keep the client secret with Node. Use a loopback callback for local use when you don’t have a public backend.
+
+The legacy Node OAuth App configuration still accepts `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` for public lookups.
 
 </details>
 
@@ -60,3 +73,11 @@ The optional Node server also supports the GitHub OAuth redirect flow. Register 
 GitHub search covers indexed commits on public default branches. To fill gaps, add up to six public sources using `owner/repo` or `owner/repo@branch`. Private mixes add commits from the authorized repos’ default branches. The recap deduplicates by commit SHA, and the tracklist shows when a scan is incomplete or unavailable. Commit sizes are sampled and repository languages reflect available metadata.
 
 </details>
+
+## Put your mix on your profile
+
+Copy this into your profile README. For a fork, substitute your Pages URL and GitHub username. The badge links to public activity and works for visitors without a connection. The Pages workflow refreshes the public pull-request count daily.
+
+```md
+[![Play my Pushprint mix](https://flyboy-byte.github.io/pushprint/badge.svg)](https://flyboy-byte.github.io/pushprint/?user=flyboy-byte)
+```

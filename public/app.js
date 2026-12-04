@@ -3,6 +3,7 @@ import { parseSources, recap } from './github-recap.js';
 const serverMode = document.querySelector('meta[name="pushprint-mode"]')?.content === 'server';
 const coverUrl = new URL('./cover.webp', import.meta.url).href;
 const publicCache = new Map();
+const hostedAuth = document.querySelector('meta[name="pushprint-auth"]')?.content;
 const owner = (location.hostname.match(/^([a-z\d-]+)\.github\.io$/i)?.[1] ||
   document.querySelector('meta[name="pushprint-owner"]')?.content || '').toLowerCase();
 const PRIVATE_REPO_LIMIT = 12;
@@ -107,11 +108,13 @@ let lastSources = '';
 let browserToken = null;
 let connectAttempt = 0;
 let privateRepos = [];
+let privateCount = 0;
+let serverPrivate = false;
 let privateStatus = '';
 let privateLoading = false;
 
 function isOwner() {
-  return !!browserToken && viewer?.login.toLowerCase() === owner;
+  return serverMode ? serverPrivate : !!browserToken && viewer?.login.toLowerCase() === owner;
 }
 
 async function findPrivateRepos() {
@@ -120,15 +123,23 @@ async function findPrivateRepos() {
   privateLoading = true;
   privateStatus = '';
   privateRepos = [];
+  privateCount = 0;
   if ($('#private-area')) paintPrivateArea();
   try {
-    const repos = await publicGitHub('/user/repos?visibility=private&affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100', token);
-    if (token !== browserToken) return;
-    privateRepos = repos.filter(repo => repo.private === true && repo.full_name)
-      .slice(0, PRIVATE_REPO_LIMIT).map(repo => ({name: repo.full_name, private: true}));
-    privateStatus = privateRepos.length
-      ? 'Includes your ' + privateRepos.length + ' most recently pushed accessible private ' + (privateRepos.length === 1 ? 'repo.' : 'repos.')
-      : 'No private repositories are available to this token. On GitHub, select your repositories and grant Contents read access.';
+    if (serverMode) {
+      const {count} = await privateApi();
+      privateCount = count;
+    } else {
+      const repos = await publicGitHub('/user/repos?visibility=private&affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100', token);
+      if (token !== browserToken) return;
+      privateRepos = repos.filter(repo => repo.private === true && repo.full_name)
+        .slice(0, PRIVATE_REPO_LIMIT).map(repo => ({name: repo.full_name, private: true}));
+      privateCount = privateRepos.length;
+    }
+    privateStatus = privateCount
+      ? 'Includes your ' + privateCount + ' most recently pushed accessible private ' + (privateCount === 1 ? 'repo.' : 'repos.')
+      : serverMode ? 'Install the Pushprint GitHub App on the private repositories you want to include.'
+        : 'No private repositories are available to this token. On GitHub, select your repositories and grant Contents read access.';
   } catch (error) {
     if (token !== browserToken) return;
     privateStatus = error.message;
@@ -145,12 +156,20 @@ function paintPrivateArea() {
   area.hidden = false;
   area.innerHTML = `<div><span class="private-tag">${icon('lock', 14)} OWNER SESSION</span>
     <p role="status">${privateLoading ? 'Checking which repos GitHub lets this token read…' : clean(privateStatus)}</p></div>
-    ${privateRepos.length ? '<button class="outline" type="button" id="play-private">Play my private mix</button>' : ''}`;
+    ${privateCount ? '<button class="outline" type="button" id="play-private">Play my private mix</button>' : ''}`;
   if ($('#play-private')) $('#play-private').onclick = playPrivate;
 }
 
+async function privateApi(year) {
+  const endpoint = year === undefined ? '/api/private' : '/api/private?year=' + year;
+  const response = await fetch(endpoint, {method: year === undefined ? 'GET' : 'POST', cache: 'no-store'});
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Could not load the private mix.');
+  return result;
+}
+
 async function playPrivate() {
-  if (!isOwner() || privateLoading || !privateRepos.length) return;
+  if (!isOwner() || privateLoading || !privateCount) return;
   const token = browserToken;
   const year = Number($('#year').value);
   const username = viewer.login;
@@ -161,7 +180,8 @@ async function playPrivate() {
   app.innerHTML = '<section class="state" role="status"><span class="spinner">' + icon('record',45) +
     '</span><h1>Pressing your private mix…</h1><p>Reading the repositories GitHub authorized for this tab.</p><a href="./">Back to home</a></section>';
   try {
-    const result = await recap(publicGitHub, username, year, token, sources);
+    const result = serverMode ? await privateApi(year) : await recap(publicGitHub, username, year, token, sources);
+    if (result.count === 0) throw new Error('No private repositories are available to your GitHub connection.');
     if (id !== ticket || token !== browserToken) return;
     data = {...result, privateMix: true};
     notes = [];
@@ -539,11 +559,14 @@ $('#connect').onclick = async () => {
       browserToken = null;
       viewer = null;
       privateRepos = [];
+      privateCount = 0;
       privateStatus = '';
       privateLoading = false;
       publicCache.clear();
       updateConnection();
       navigate();
+    } else if (hostedAuth) {
+      location.assign(new URL('/auth/login', hostedAuth));
     } else $('#token-dialog').showModal();
   } else if (viewer) {
     const response = await fetch('/auth/logout', {method:'POST'});
@@ -591,7 +614,9 @@ route();
 if (serverMode) fetch('/api/session').then(response => response.json()).then(session => {
   viewer = session.user;
   configured = session.configured;
+  serverPrivate = session.privateAvailable === true;
   updateConnection();
+  if (serverPrivate) findPrivateRepos();
 }).catch(() => {});
 document.addEventListener('click', event => {
   const homeLink = event.target.closest('a[href="./"]');

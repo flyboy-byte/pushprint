@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: '17 7 * * *'
 
 permissions:
   contents: read
@@ -25,6 +27,9 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build:pages
+        env:
+          PUSHPRINT_AUTH_URL: ${{ vars.PUSHPRINT_AUTH_URL }}
+          GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
