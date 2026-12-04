@@ -2,11 +2,15 @@
 
 ## Current state
 
-Last deployment verified: 2026-12-04, v1.0.4.
+Last deployment verified: 2026-12-04, v1.1.0.
 
 - Production branch is [flyboy-byte/pushprint `main`](https://github.com/flyboy-byte/pushprint). The [hosted copy](https://pushprint.flyboybyte.com/recap/flyboy-byte) runs the Node server from a release archive (see [DEPLOY.md](DEPLOY.md)). The [Pages edition](https://flyboy-byte.github.io/pushprint/) deploys on every push to `main`.
 - Hosted: GitHub App sign-in open to anyone, private mixes, full public mixes with or without sign-in, `/card` and `/badge` for any account. The sample is a real torvalds 2026 snapshot.
 - Not yet verified with a real account: sign-in, repo installation, private mix, disconnect, a second account. Nor the native share button on a phone.
+
+## B-sides (v1.1.0, 2026-12-04)
+
+`public/bsides.js` picks the cards (opening track, peak week, signature day, comeback, gold record, year grooves) and draws them on one canvas, used for both the slide and the saved picture. A card with nothing to say is left out. Idea from a friend's GitLab rewind; the look stays Pushprint's. Private mixes show them without saving.
 
 ## Interface pass (2026-12-04)
 

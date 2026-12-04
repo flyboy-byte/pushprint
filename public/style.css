@@ -258,3 +258,16 @@ dialog p{line-height:1.5}
  .theme-1 .bars{flex:1 0 155px;height:auto;max-height:330px}
  .theme-1 .slide>.stats{margin-top:0}
 }
+
+/* B-sides: the canvas is the card, and the player takes its colour */
+.player.card-lav{background:var(--lav)}.player.card-lime{background:var(--lime)}.player.card-orange{background:var(--orange)}.player.card-cream{background:#f7ebcc}.player.card-paper{background:var(--paper)}
+.player.card-ink{background:var(--ink);color:#fff;border-color:#000}
+.card-ink .progress button::before{background:#ffffff35}.card-ink .progress .played::before{background:var(--lime)}
+.card-ink .controls .primary{background:var(--lime);color:var(--ink);border-color:var(--lime)}.card-ink .controls .circle{border-color:#fff}
+.player .theme-b,.theme-b .slide{padding:8px 12px 14px}
+.theme-b .slide{text-align:center}
+.bside{display:block;width:100%;max-width:440px;height:auto;aspect-ratio:4/5;margin:0 auto;border:1px solid var(--ink);border-radius:14px;box-shadow:5px 5px 0 #19171d30}
+.bside-actions{display:grid;grid-template-columns:2fr 1fr;gap:8px;max-width:440px;margin:12px auto 0}
+.bside-note{font-size:13px;margin:12px 0 0}
+.theme-b #status{margin:6px 0 0}
+.card-ink .bside-actions .primary{background:var(--lime);color:var(--ink);border-color:var(--lime)}.card-ink .bside-actions .outline{color:#fff;border-color:#fff}

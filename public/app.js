@@ -1,3 +1,4 @@
+import { bsides, drawCard } from './bsides.js';
 import { parseSources, recap } from './github-recap.js';
 
 const serverMode = document.querySelector('meta[name="pushprint-mode"]')?.content === 'server';
@@ -643,11 +644,18 @@ function render() {
   const languages = Object.entries(data.languages).sort((a,b) => b[1] - a[1]);
   const sizes = data.sizes.reduce((sum, count) => sum + count, 0);
   const standout = step === 3 ? standoutProject() : null;
+  // Tracks 0-4 are the A-side; any step past them is a B-side card.
+  const cards = bsides(data);
+  const card = cards[step - chapters.length];
+  const side = card ? cards.map(item => item.label) : chapters;
+  const first = card ? chapters.length : 0;
+  const title = side[step - first];
+  const last = step === chapters.length + cards.length - 1;
   const subtitle = data.demo ? 'SAMPLE MIX' + (data.username && data.username !== 'alexrivera' ? ' · @' + data.username : '') : data.privateMix ? 'PRIVATE MIX · @' + data.username : '@' + data.username;
   const incompleteScans = data.sources?.filter(source => source.state !== 'complete').length || 0;
   const mixAccess = ownPublicMix() ? '<aside id="private-area" class="private-area" hidden></aside>'
     : data.privateMix ? '<button type="button" class="outline" data-public-mix>Return to public mix</button>' : '';
-  const coverage = !data.demo && (step === 2 || data.limited || scanFeedback) ? `<aside class="data-note" aria-label="Commit coverage">
+  const coverage = !card && !data.demo && (step === 2 || data.limited || scanFeedback) ? `<aside class="data-note" aria-label="Commit coverage">
     <p>${data.privateMix ? 'Found ' + number(data.commits) + ' unique commits across public and authorized private repositories.'
       : data.counted ? 'Found ' + number(data.commits) + ' unique public commits for ' + data.year + '. GitHub’s profile reports ' + number(data.counted.commits) + ' commit contributions. The sources and counting rules can differ.'
       : data.fullRead ? 'Found ' + number(data.commits) + ' unique public commits for ' + data.year + ' from GitHub search and direct repository reads.' + (!viewer && configured ? ' Connect GitHub to compare with the profile count.' : '')
@@ -669,11 +677,15 @@ function render() {
     () => `<div class="eyebrow">DEEP CUTS</div><h1>Behind the mix.</h1>${standout ? `<div class="standout"><span>${data.limited ? 'TOP PROJECT IN THIS SCAN' : 'TOP PROJECT'}</span><strong>${clean(standout[0])}</strong><span>${number(standout[1])} commits</span></div>` : ''}<div class="detail-grid"><section><h2>Project languages</h2><p>Primary languages of contributing repositories with available metadata.</p>${languages.length ? languages.map(([name,count]) => `<div class="meter"><span>${clean(name)}</span><i style="--fill:${count / languages[0][1] * 100}%"></i><b>${count}</b></div>`).join('') : '<p>No matching repository languages found.</p>'}</section><section><h2>Commit sizes</h2><p>${sizes ? 'A sample of ' + sizes + ' commits, grouped by lines changed.' : 'Commit sizes are unavailable for this mix.'}</p>${sizes ? data.sizes.map((count,i) => `<div class="meter"><span>${['Under 50','50–249','250+'][i]}</span><i style="--fill:${count / sizes * 100}%"></i><b>${count}</b></div>`).join('') : ''}</section></div>`,
     () => data.privateMix ? `<div class="vinyl locked" aria-hidden="true">${icon('lock', 30)}</div><div class="eyebrow">PRIVATE SESSION</div><h1>For your ears only.</h1><p>This mix includes private repository activity. View it in this tab, or switch to the public mix to export a cover or tracklist.</p><button type="button" class="outline" data-public-mix>Return to public mix</button>` : `<div class="eyebrow">LINER NOTES</div><h1>Drop your cover.</h1><div class="share-grid"><div class="share-card"><span>PUSHPRINT RECORDS <b>${data.year}</b></span><strong>@${clean(data.username)}</strong><p>${number(data.commits)} commits · ${number(streak)} day streak</p><span>${clean(languages.slice(0,3).map(([name]) => name).join(' / ') || 'PUBLIC GITHUB MIX')}</span></div><div><label for="notes">Add your own liner notes</label><textarea id="notes" maxlength="1200" rows="4" placeholder="What are you proudest of shipping?">${clean(notes[0])}</textarea><div class="share-actions"><button class="primary" id="download">${icon('download')} Cover PNG</button><button class="outline" id="story">Story PNG</button><button class="outline" id="markdown">Notes .md</button><button class="text-button" id="copy">Share recap ${icon('share',13)}</button></div><p><a href="./">Make your own mix</a></p><p id="status" role="status"></p></div></div>${profileExport()}`,
   ];
-  app.innerHTML = `<section class="player theme-${step}" aria-label="Recap player">
+  const bside = card && `<canvas class="bside" role="img" aria-label="${clean(card.label + ': ' + card.headline + ' ' + card.line)}"></canvas>
+    ${data.privateMix ? '<p class="bside-note">Private mixes stay in this tab, so these cannot be saved.</p>'
+      : `<div class="bside-actions"><button class="primary" type="button" data-save="1920">${icon('download')} Story</button><button class="outline" type="button" data-save="1350">Post</button></div>`}
+    <p id="status" role="status"></p>`;
+  app.innerHTML = `<section class="player ${card ? 'theme-b card-' + card.color : 'theme-' + step}" aria-label="Recap player">
     <div class="player-top"><span>${icon('record')} ${clean(subtitle.replace('PRIVATE MIX', 'PRIVATE'))} · ${data.year}</span><div class="player-tools"><button id="soundtrack" class="soundtrack" type="button">${icon('audio', 17)}</button><a href="./" aria-label="Exit recap">×</a></div></div>
-    <nav class="progress" aria-label="Recap chapters">${chapters.map((title,i) => `<button data-step="${i}" class="${i <= step ? 'played' : ''}" aria-label="${title}" ${i === step ? 'aria-current="step"' : ''}></button>`).join('')}</nav>
-    <div class="slide" role="region" aria-label="${chapters[step]}" tabindex="0">${pages[step]()}${coverage}</div>
-    <div class="controls"><button class="circle prev" aria-label="Previous track" ${step === 0 ? 'disabled' : ''}>${icon('back')}</button><span>${step + 1} / ${chapters.length} &nbsp;·&nbsp; ${chapters[step]}</span><button class="primary next">${step === 0 ? 'Play mix' : step === chapters.length-1 ? 'Replay' : 'Next track'} ${icon('arrow')}</button></div>
+    <nav class="progress" aria-label="Recap chapters">${side.map((name,i) => `<button data-step="${first + i}" class="${first + i <= step ? 'played' : ''}" aria-label="${name}" ${first + i === step ? 'aria-current="step"' : ''}></button>`).join('')}</nav>
+    <div class="slide" role="region" aria-label="${title}" tabindex="0">${card ? bside : pages[step]()}${coverage}</div>
+    <div class="controls"><button class="circle prev" aria-label="Previous track" ${step === 0 ? 'disabled' : ''}>${icon('back')}</button><span>${step - first + 1} / ${side.length} &nbsp;·&nbsp; ${card ? 'B-side' : title}</span><button class="primary next">${step === 0 ? 'Play mix' : last ? 'Replay' : step === chapters.length - 1 ? 'B-sides' : 'Next track'} ${icon('arrow')}</button></div>
   </section>`;
   paintPrivateArea();
   const publicMix = $('[data-public-mix]');
@@ -701,7 +713,8 @@ function render() {
     if (!body.hasChildNodes()) body.innerHTML = projectCommits(data.tracks[body.dataset.quarter].projects[body.dataset.project]);
   }));
   $('.prev').onclick = () => move(step - 1);
-  $('.next').onclick = () => move((step + 1) % chapters.length);
+  $('.next').onclick = () => move(last ? 0 : step + 1);
+  if (card) paintCard(card);
   if (step === chapters.length - 1 && !data.privateMix) {
     $('#notes').oninput = event => {
       notes[0] = event.target.value;
@@ -758,9 +771,46 @@ function download(blob, extension) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'pushprint-' + data.username + '-' + data.year + '.' + extension;
+  link.download = 'pushprint-' + data.username + '-' + data.year + (extension.includes('.') ? '-' : '.') + extension;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function paintCard(card) {
+  const canvas = $('.bside');
+  const recap = data;
+  const meta = {
+    username: recap.username, year: recap.year,
+    tag: recap.demo ? 'SAMPLE MIX' : recap.privateMix ? 'PRIVATE' : 'B-SIDE',
+    footnote: recap.limited ? 'FROM ' + number(recap.commits) + ' COMMITS FOUND' : location.host.toUpperCase(),
+  };
+  await Promise.all([document.fonts.load('700 100px Space'), document.fonts.load('500 30px Plex')]).catch(() => {});
+  if (recap !== data || !canvas.isConnected) return;
+  drawCard(canvas, card, meta);
+  app.querySelectorAll('[data-save]').forEach(button => button.onclick = () => {
+    const picture = document.createElement('canvas');
+    drawCard(picture, card, meta, Number(button.dataset.save));
+    saveImage(picture, card.id + (button.dataset.save === '1920' ? '-story' : ''), recap);
+  });
+}
+
+// Phones get the share sheet, which can save to the photo library or post straight on. Elsewhere it downloads.
+function saveImage(canvas, name, recap) {
+  canvas.toBlob(async blob => {
+    if (!blob || recap !== data) return;
+    const file = new File([blob], 'pushprint-' + recap.username + '-' + recap.year + '-' + name + '.png', {type: 'image/png'});
+    const say = message => { if ($('#status')) $('#status').textContent = message; };
+    if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({files: [file]})) {
+      try {
+        await navigator.share({files: [file]});
+        return say('Picture shared.');
+      } catch (error) {
+        if (error.name === 'AbortError') return;
+      }
+    }
+    download(blob, name + '.png');
+    say('Picture downloaded.');
+  });
 }
 
 // The two pictures people post: a square cover and a 9:16 story. Art on top, the year's figures below.
@@ -790,6 +840,69 @@ async function downloadCover(story) {
   };
   const title = size => '700 ' + size + 'px Space, sans-serif';
   const mono = size => '500 ' + size + 'px Plex, monospace';
+  if (story) {
+    // Layout from a friend's mock-up: spine lettering, art off the edge, figures stacked with icons.
+    context.fillStyle = lilac;
+    context.fillRect(0, 0, 1080, 1920);
+    if (image.naturalWidth) context.drawImage(image, 0, 60, 1000, 900, 140, 0, 1080, 972);
+    else {
+      context.fillStyle = ink;
+      context.beginPath();
+      context.arc(610, 486, 360, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.save();
+    context.translate(88, 920);
+    context.rotate(-Math.PI / 2);
+    write('PUSHPRINT / ' + data.year, 0, 0, mono(48), ink, 760);
+    context.restore();
+    write('On record.', 134, 1130, title(168), ink, 900);
+    write('@' + data.username, 140, 1202, title(48), ink, 900);
+    const glyph = (name, x, y) => {
+      context.strokeStyle = ink;
+      context.lineWidth = 7;
+      context.lineCap = 'round';
+      context.beginPath();
+      const ring = (cx, cy) => { context.moveTo(cx + 11, cy); context.arc(cx, cy, 11, 0, Math.PI * 2); };
+      if (name === 'commit') {
+        ring(x + 35, y);
+        context.moveTo(x, y); context.lineTo(x + 24, y);
+        context.moveTo(x + 46, y); context.lineTo(x + 70, y);
+      } else if (name === 'pull') {
+        ring(x + 14, y - 22); ring(x + 14, y + 22); ring(x + 56, y + 22);
+        context.moveTo(x + 14, y - 11); context.lineTo(x + 14, y + 11);
+        context.moveTo(x + 56, y + 11); context.lineTo(x + 56, y - 8);
+        context.quadraticCurveTo(x + 56, y - 22, x + 36, y - 22);
+      } else {
+        context.roundRect(x + 6, y - 24, 58, 54, 8);
+        context.moveTo(x + 6, y - 6); context.lineTo(x + 64, y - 6);
+        context.moveTo(x + 20, y - 32); context.lineTo(x + 20, y - 20);
+        context.moveTo(x + 50, y - 32); context.lineTo(x + 50, y - 20);
+      }
+      context.stroke();
+    };
+    const rows = [['commit', number(data.commits), data.limited ? 'commits found' : 'commits'],
+      ...(data.prs == null ? [] : [['pull', number(data.prs), 'public PRs']]),
+      ['calendar', number(streak), 'day streak']];
+    rows.forEach(([name, value, label], index) => {
+      const y = 1310 + index * 130;
+      glyph(name, 140, y);
+      write(value, 260, y + 8, title(80), ink, 500);
+      write(label, 262, y + 48, mono(30), ink, 500);
+    });
+    const max = Math.max(...monthly, 1);
+    monthly.forEach((amount, index) => {
+      const bar = Math.max(6, amount / max * 110);
+      context.fillStyle = amount === max ? ink : '#19171d55';
+      context.beginPath();
+      context.roundRect(140 + index * 75, 1800 - bar, 62, bar, 6);
+      context.fill();
+      write('JFMAMJJASOND'[index], 171 + index * 75, 1836, mono(22), ink, 62, 'center');
+    });
+    write(data.demo ? 'SAMPLE MIX' : 'PUBLIC GITHUB MIX', 1030, 1885, mono(22), ink, 400, 'right');
+    saveImage(canvas, 'cover-story', recap);
+    return;
+  }
   // The artwork's own backdrop, so it has no visible edge.
   context.fillStyle = '#b896fd';
   if (image.naturalWidth) {
@@ -830,42 +943,23 @@ async function downloadCover(story) {
   const panel = top => {
     context.fillStyle = ink;
     context.beginPath();
-    context.roundRect(0, top, 1080, canvas.height - top, [48, 48, 0, 0]);
+    context.roundRect(0, top, 1080, 1080 - top, [48, 48, 0, 0]);
     context.fill();
   };
-  write('PUSHPRINT / ' + data.year, 64, story ? 170 : 82, mono(34), ink);
-  write(label, 1016, story ? 170 : 82, mono(26), ink, 400, 'right');
-  if (story) {
-    write('On record.', 56, 340, title(190), ink, 970);
-    art(0, 420, 1080);
-    panel(1215);
-    write('@' + data.username, 64, 1305, title(56), lime);
-    write(number(data.commits), 56, 1480, title(180), '#fff');
-    write(data.limited ? 'COMMITS FOUND' : 'COMMITS', 64, 1530, mono(30), lilac);
-    bars(64, 1565, 962, 130);
-    facts.forEach(([value, name], index) => {
-      write(value, 64 + index * 330, 1825, title(60), '#fff', 300);
-      write(name, 64 + index * 330, 1868, mono(22), lilac, 300);
-    });
-  } else {
-    art(170, 105, 740);
-    panel(668);
-    write('@' + data.username, 64, 748, title(48), lime, 520);
-    write(number(data.commits), 56, 895, title(150), '#fff', 540);
-    write(data.limited ? 'COMMITS FOUND' : 'COMMITS', 64, 940, mono(28), lilac);
-    bars(630, 730, 396, 175);
-    write(facts.map(([value, name]) => value + ' ' + name).join('   ·   '), 64, 1032, mono(25), '#fff', 952);
-  }
-  canvas.toBlob(blob => {
-    if (blob && recap === data && $('#status')) {
-      download(blob, 'png');
-      $('#status').textContent = 'Cover downloaded.';
-    }
-  });
+  write('PUSHPRINT / ' + data.year, 64, 82, mono(34), ink);
+  write(label, 1016, 82, mono(26), ink, 400, 'right');
+  art(170, 105, 740);
+  panel(668);
+  write('@' + data.username, 64, 748, title(48), lime, 520);
+  write(number(data.commits), 56, 895, title(150), '#fff', 540);
+  write(data.limited ? 'COMMITS FOUND' : 'COMMITS', 64, 940, mono(28), lilac);
+  bars(630, 730, 396, 175);
+  write(facts.map(([value, name]) => value + ' ' + name).join('   ·   '), 64, 1032, mono(25), '#fff', 952);
+  saveImage(canvas, 'cover', recap);
 }
 
 function move(next) {
-  if (!data || next < 0 || next >= chapters.length || next === step) return;
+  if (!data || next < 0 || next >= chapters.length + bsides(data).length || next === step) return;
   step = next;
   render();
   if (!matchMedia('(max-width:650px) and (min-height:360px)').matches) {

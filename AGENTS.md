@@ -11,7 +11,7 @@ Read the [README](README.md) for the product and setup, [CONTRIBUTING](CONTRIBUT
 
 ## Preserve the experience
 
-- Pushprint is a five-track mixtape built around projects and dated commits. Use other repos for feature ideas and build them into this flow.
+- Pushprint is a five-track mixtape built around projects and dated commits. Use other repos for feature ideas and build them into this flow. After the five tracks come B-sides (owner's decision, 2026-12-04): one moment per card, each saveable as a picture on public mixes. Keep the five tracks as they are.
 - **What you shipped** opens with all quarters and repos collapsed. Opening a quarter or filtering repos should leave individual repo histories closed until selected.
 - Keep the first playback action within reach on mobile. Preserve keyboard and touch navigation, optional audio, the sample mix, and public PNG and Markdown exports.
 - Keep partial coverage visible. Search matches count repository-and-SHA pairs; the recap total counts unique SHAs. A badge or chart should label the metric it actually measures.

@@ -72,7 +72,7 @@ function cleanup(map) {
 }
 
 const assets = new Map([
-  ['/beat.mp3', 'audio/mpeg'], ['/cover.webp', 'image/webp'], ['/og.png', 'image/png'], ['/sample.json', 'application/json'], ['/app.js', 'text/javascript'], ['/github-recap.js', 'text/javascript'], ['/style.css', 'text/css'],
+  ['/beat.mp3', 'audio/mpeg'], ['/cover.webp', 'image/webp'], ['/og.png', 'image/png'], ['/sample.json', 'application/json'], ['/app.js', 'text/javascript'], ['/bsides.js', 'text/javascript'], ['/github-recap.js', 'text/javascript'], ['/style.css', 'text/css'],
   ['/space.woff2', 'font/woff2'], ['/mono.woff2', 'font/woff2'],
 ]);
 
@@ -411,7 +411,8 @@ async function handle(request, response) {
       }
       body = html;
     }
-    response.writeHead(200, {'Content-Type': type + (/^(audio|font|image)\//.test(type) ? '' : '; charset=utf-8')}).end(body);
+    // Revalidate every load, so a phone does not keep running last release's script.
+    response.writeHead(200, {'Content-Type': type + (/^(audio|font|image)\//.test(type) ? '' : '; charset=utf-8'), 'Cache-Control': 'no-cache'}).end(body);
   } catch {
     response.writeHead(500).end('Could not load app');
   }

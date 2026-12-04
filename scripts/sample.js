@@ -1,6 +1,7 @@
 // Builds public/sample.json: a real public mix shown as the sample, so it loads at once and in full.
 // Usage: GITHUB_TOKEN=... node scripts/sample.js [login] [year]
 import { writeFile } from 'node:fs/promises';
+import { opening } from '../public/bsides.js';
 import { recap } from '../public/github-recap.js';
 
 const login = process.argv[2] || 'torvalds';
@@ -16,6 +17,9 @@ const api = async (path, auth, init) => {
   return response.json();
 };
 const mix = await recap(api, login, year, token, [], {deep: true, maxPages: 100, exposeProfileCounts: false});
+// Found before the tracklist is trimmed, so the sample's opening track is the real one.
+// Own repositories only: anyone can push a commit carrying a famous address to a repo of theirs.
+mix.opener = opening(mix.tracks.map(track => ({projects: track.projects.filter(project => project.name.startsWith(mix.username + '/'))})));
 // The tracklist keeps every project but at most 40 dated commits each, so the file stays small.
 for (const track of mix.tracks) {
   for (const project of track.projects) project.commits = project.commits.slice(0, 40);
