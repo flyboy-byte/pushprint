@@ -28,6 +28,15 @@ A follow-up should make it clear, on the signed-in user's own recap, how to incl
 
 The public card returned **3,224 public commit matches** and **459 public PRs opened** when checked on 2026-12-04 UTC. The public search match count and the recap’s deduplicated commit count measure different things. Card data can also be cached. Treat the card as an independent comparison point, particularly for the blank PR display. [Public 2026 card](https://pushprint.flyboybyte.com/card/flyboy-byte.svg?year=2026)
 
+## Commit gap, checked 2026-12-04
+
+A server-equivalent run with public data listed 2,568 against 2,732 counted (net 164), comparing GitHub's per-repo counts with direct reads:
+
+- `flyboy-byte/budget`: 154 counted, 17 listed. Its only branch, `master`, holds 17 commits for 2026 by any author, so the other 137 are not there to list. A rewritten history is the likely reason (inferred).
+- `tangency-labs/solidcore`: 59 counted, 19 listed. Side branches hold more of the account's commits than the default branch listing (one has 51); not fully checked.
+- `flyboy-byte/flyboy-patches` (5 vs 0), `fencecraft` (372 vs 364) and `mini-golf` (16 vs 10): not checked.
+- Several repos list more than GitHub counts, which offsets part of the gap.
+
 ## Reproduction notes
 
 - Open the hosted 2026 public mix on a phone in a signed-in session. Record the Cover and Peak Volume values and which fields show zero, a dash, or a coverage note.

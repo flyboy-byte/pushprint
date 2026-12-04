@@ -451,7 +451,7 @@ async function loadRecap(username, year, rawSources) {
   if (serverMode) {
     const response = await fetch('/api/mix?' + new URLSearchParams({username, year, sources: rawSources}), {cache: 'no-store'});
     const payload = await response.json().catch(() => ({fallback: true}));
-    if (response.ok) return payload;
+    if (response.ok) return {...payload, fullRead: true};
     if (!payload.fallback) throw new Error(payload.error || 'Could not load this mix.');
   }
   const key = JSON.stringify([username.toLowerCase(), year, sources, viewer?.login]);
@@ -650,6 +650,7 @@ function render() {
   const coverage = !data.demo && (step === 2 || data.limited || scanFeedback) ? `<aside class="data-note" aria-label="Commit coverage">
     <p>${data.privateMix ? 'Found ' + number(data.commits) + ' unique commits across public and authorized private repositories.'
       : data.counted ? 'Found ' + number(data.commits) + ' unique public commits for ' + data.year + '. GitHub’s profile reports ' + number(data.counted.commits) + ' commit contributions. The sources and counting rules can differ.'
+      : data.fullRead ? 'Found ' + number(data.commits) + ' unique public commits for ' + data.year + ' from GitHub search and direct repository reads.' + (!viewer && configured ? ' Connect GitHub to compare with the profile count.' : '')
       : data.searchUnavailable ? 'GitHub search was unavailable. The recap uses the selected repositories and branches.'
       : 'Loaded ' + number(data.scannedMatches) + ' of ' + number(data.searchMatches) + ' GitHub search matches. Search covers indexed public default branches.' + (data.added ? ' Direct scans added ' + number(data.added) + ' unique commits.' : '') + (serverMode && !viewer && configured ? ' Connect GitHub for the full count.' : '')}
       Each commit hash counts once.</p>

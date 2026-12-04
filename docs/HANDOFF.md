@@ -85,6 +85,10 @@ The owner clarified that these are references for improvements to Pushprint. Kee
 2. Full-year commit data for visitors without a token.
 3. Try the story export, share button and profile count lines in a real browser.
 
+## Backend v1.0.3 (2026-12-04)
+
+PRs 1 and 2 are merged. The repo selection link stays once private repos are available. Signed-out full mixes say they used direct reads. Installed from the release archive at `/opt/pushprint-server-v1.0.3`, with `/opt/pushprint` linked to it; v1.0.1 and v1.0.2 stay for rollback. A real-account sign-in and private mix are still unverified.
+
 ## Backend v1.0.0
 
 The [deployment guide](DEPLOY.md) covers the tagged Node archive, checksum, TLS proxy, health check, and rollback. See the [security review](SECURITY-AUDIT.md) for release fixes and host-side verification still open. The owner manages the VPS deployment separately from GitHub Pages.
