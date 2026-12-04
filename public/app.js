@@ -101,10 +101,12 @@ const icon = (name, size = 18) => {
     download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
     audio: '<path d="M4 10v4m4-7v10m4-13v16m4-13v10m4-7v4"/>',
     share: '<path d="M12 15V3m-4 4 4-4 4 4M6 11H4v9h16v-9h-2"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   };
   return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths[name] + '</svg>';
 };
 $('#brand-icon').innerHTML = icon('record', 20);
+document.querySelectorAll('[data-icon]').forEach(element => { element.innerHTML = icon(element.dataset.icon, 17); });
 $('#header-demo span').innerHTML = icon('external', 14);
 let viewer = null;
 let configured = false;

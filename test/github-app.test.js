@@ -178,7 +178,7 @@ test('cards and badges work for any account and never show private repo names', 
   assert.doesNotMatch(svg, /secret-plans/);
   assert.match(await request('/card/alex.svg?theme=light').then(response => response.text()), /#f8f7f2/);
   assert.match(await request('/badge/alex.svg').then(response => response.text()), /42 CONTRIBUTIONS/);
-  assert.match(await request('/card/nobody.svg').then(response => response.text()), /Press play\./);
+  assert.match(await request('/card/nobody.svg').then(response => response.text()), /Unreleased\./);
   assert.equal((await request('/card/not_a%20name.svg')).status, 404);
   const page = await request('/recap/alex').then(response => response.text());
   assert.match(page, /og:title" content="@alex on record/);
@@ -187,7 +187,7 @@ test('cards and badges work for any account and never show private repo names', 
 test('without a server token, cards fall back and cache briefly', async t => {
   const request = await start(t, 31922, {GITHUB_TOKEN: '', GITHUB_APP_SLUG: 'pushprint-test', PUSHPRINT_PRIVATE: 'anyone'});
   const card = await request('/card/alex.svg');
-  assert.match(await card.text(), /Press play\./);
+  assert.match(await card.text(), /Unreleased\./);
   assert.equal(card.headers.get('cache-control'), 'public, max-age=300');
   const session = await request('/api/session').then(response => response.json());
   assert.equal(session.installUrl, 'https://github.com/apps/pushprint-test/installations/new');

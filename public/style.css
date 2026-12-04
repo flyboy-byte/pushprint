@@ -193,5 +193,14 @@ dialog p{line-height:1.5}
 .story-cover{animation:drop .9s cubic-bezier(.2,.8,.2,1) both}
 @keyframes drop{from{opacity:0;transform:translateY(24px) rotate(-6deg)}}
 
-.privacy{margin:0 0 1.2rem;padding-left:1.1rem;display:grid;gap:.45rem;font-size:.92rem}
-#connection-on .primary{display:inline-flex;text-decoration:none}
+.connect-lede{font-size:1.05rem;margin:4px 0 18px}
+.promises{list-style:none;margin:0 0 20px;padding:0;border:1px solid var(--ink);border-radius:12px;background:#eee8fb;overflow:hidden}
+.promises li{display:flex;gap:13px;align-items:flex-start;padding:13px 14px}
+.promises li+li{border-top:1px dashed #b9a9e8}
+.promises strong{display:block;font-size:.98rem;letter-spacing:-.01em}
+.promises span:not(.promise-icon){display:block;color:var(--muted);font-size:.86rem;line-height:1.4;margin-top:2px}
+.promise-icon{width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--ink);border-radius:8px;flex-shrink:0;background:var(--paper)}
+.promise-icon.lime{background:var(--lime)}.promise-icon.lilac{background:var(--lav)}.promise-icon.orange{background:var(--orange)}
+.connect-go{width:100%;height:52px;border-radius:30px;justify-content:space-between;padding-inline:22px}
+.connect-go span{display:inline-grid}
+.connect-fine{font:500 11px/1.4 var(--mono);letter-spacing:.04em;color:var(--muted);text-align:center;margin:12px 0 0}
