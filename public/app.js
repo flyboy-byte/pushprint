@@ -50,9 +50,14 @@ async function toggleSound() {
 }
 
 window.addEventListener('pagehide', stopSound);
+// Not an inline handler: the Node server's content policy blocks those.
+document.addEventListener('error', event => {
+  if (event.target.matches?.('.cover-art img')) event.target.remove();
+}, true);
 
-async function publicGitHub(path, token, signal) {
+async function publicGitHub(path, token, signal, init) {
   const response = await fetch('https://api.github.com' + path, {
+    ...init,
     headers: {Accept: 'application/vnd.github+json', ...(token ? {Authorization: 'Bearer ' + token} : {})},
     credentials: 'omit',
     redirect: 'error',
@@ -109,7 +114,9 @@ let data;
 let step = 0;
 let notes = [];
 let ticket = 0;
-let lastYear = yearNow;
+// Early in a year there is little to show, so open on the finished one.
+const featuredYear = new Date().getUTCMonth() < 3 ? yearNow - 1 : yearNow;
+let lastYear = featuredYear;
 let lastName = '';
 let lastSources = '';
 let activeLookup;
@@ -165,7 +172,7 @@ function paintPrivateArea() {
   const area = $('#private-area');
   if (!area || !isOwner()) return;
   area.hidden = false;
-  area.innerHTML = `<div><span class="private-tag">${icon('lock', 14)} OWNER SESSION</span>
+  area.innerHTML = `<div><span class="private-tag">${icon('lock', 14)} YOUR SESSION</span>
     <p role="status">${privateLoading ? 'Checking which repos GitHub lets this token read…' : clean(privateStatus)}</p></div>
     ${privateCount ? '<button class="outline" type="button" id="play-private">Play my private mix</button>' : ''}`;
   if ($('#play-private')) $('#play-private').onclick = playPrivate;
@@ -195,7 +202,8 @@ async function playPrivate() {
   app.innerHTML = '<section class="state" role="status"><span class="spinner">' + icon('record',45) +
     '</span><h1>Pressing your private mix…</h1><p>Reading the repositories GitHub authorized for this tab.</p><a href="./">Back to home</a></section>';
   try {
-    const result = serverMode ? await privateApi(year) : await recap(publicGitHub, username, year, token, sources);
+    const result = serverMode ? await privateApi(year)
+      : await recap((path, auth, init) => publicGitHub(path, auth, undefined, init), username, year, token, sources);
     if (result.count === 0) throw new Error('No private repositories are available to your GitHub connection.');
     if (id !== ticket || token !== browserToken) return;
     data = {...result, privateMix: true};
@@ -240,7 +248,7 @@ function demo(year) {
 }
 
 function cover(className = '') {
-  return '<div class="cover-art ' + className + '" aria-hidden="true"><div class="cover-disc"></div><div class="cover-sleeve"><span>✦</span></div><img src="' + coverUrl + '" alt="" onerror="this.remove()"></div>';
+  return '<div class="cover-art ' + className + '" aria-hidden="true"><div class="cover-disc"></div><div class="cover-sleeve"><span>✦</span></div><img src="' + coverUrl + '" alt=""></div>';
 }
 
 function home(error = '') {
@@ -315,13 +323,13 @@ function sample() {
 }
 
 function githubForLookup(lookup, {signal, onWait} = {}) {
-  return async (path, token) => {
+  return async (path, token, init) => {
     signal?.throwIfAborted();
     const isSearch = path.startsWith('/search/');
     if (isSearch && lookup.pages.has(path)) return lookup.pages.get(path);
     const request = async () => {
       try {
-        const payload = await publicGitHub(path, token, signal);
+        const payload = await publicGitHub(path, token, signal, init);
         if (isSearch && !payload.incomplete_results) lookup.pages.set(path, payload);
         return payload;
       } catch (error) {
@@ -405,12 +413,6 @@ function stopScan() {
 
 async function loadRecap(username, year, rawSources) {
   const sources = parseSources(rawSources);
-  if (serverMode) {
-    const response = await fetch('/api/recap?' + new URLSearchParams({username, year, sources: rawSources}));
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error);
-    return payload;
-  }
   const key = JSON.stringify([username.toLowerCase(), year, sources, viewer?.login]);
   const token = browserToken;
   const cached = publicCache.get(key);
@@ -442,11 +444,12 @@ async function route() {
   const username = serverMode ? location.pathname.match(/^\/recap\/([a-z\d-]+)\/?$/i)?.[1] : params.get('user');
   window.scrollTo(0, 0);
   if (!username) {
-    home(params.get('connection') === 'failed' ? 'GitHub sign-in did not complete. Please try again.' : '');
+    home(params.get('connection') === 'failed' ? 'GitHub sign-in did not complete. Please try again.'
+      : params.get('connection') === 'owner-only' ? 'Private mixes here are limited to the site owner. Public mixes work for everyone.' : '');
     return;
   }
   const year = Number(params.get('year'));
-  lastYear = Number.isInteger(year) && year >= 2008 && year <= yearNow ? year : yearNow;
+  lastYear = Number.isInteger(year) && year >= 2008 && year <= yearNow ? year : featuredYear;
   step = 0;
   data = null;
   if (params.get('demo') === '1' && username === 'sample') {
@@ -557,19 +560,20 @@ function render() {
     <p>${data.searchUnavailable ? 'GitHub search was unavailable. The recap uses the selected repositories and branches.' :
       'Loaded ' + number(data.scannedMatches) + ' of ' + number(data.searchMatches) + ' GitHub search matches. Search covers indexed public default branches.'}
       ${data.added ? 'Direct scans added ' + number(data.added) + ' unique commits.' : ''} Each commit hash counts once.</p>
-    ${!serverMode && !data.privateMix && activeLookup && (data.scannedMatches < data.searchMatches || continuation)
+    ${data.counted ? '<p>GitHub’s profile figures for ' + data.year + ': ' + number(data.counted.commits) + ' commit contributions, ' + number(data.counted.total) + ' contributions of all kinds. Those count differently from the commits listed here, which are ' + number(data.commits) + '.</p>' : ''}
+    ${!data.privateMix && activeLookup && (data.scannedMatches < data.searchMatches || continuation)
       ? '<button type="button" id="continue-scan" class="text-button">' + (continuation ? 'Stop scan' : 'Continue scan') + '</button>' : ''}
     ${scanFeedback ? '<p id="scan-feedback" role="status">' + clean(scanFeedback) + '</p>' : ''}
     ${step === 2 && data.sources?.length ? '<ul>' + data.sources.map(source => '<li>' + clean(source.source) + ' · ' + ({complete:'Scanned', partial:'Partial scan', unavailable:'Unavailable'}[source.state]) + (source.state === 'unavailable' ? '' : ' · ' + number(source.commitCount) + ' commits found') + '</li>').join('') + '</ul>' : ''}
   </aside>` : '';
   const pages = [
-    () => `<div class="story-split"><div><div class="eyebrow">${data.year} MIXTAPE · ${clean(subtitle)}</div><h1>Your year<br>on record.</h1><p>A mix for ${clean(data.name)}, pressed from ${data.privateMix ? 'public activity and your authorized private repositories' : 'public GitHub activity'}.</p>${stats([[data.commits,data.limited ? 'Commits found' : 'Commits'],[data.prs,'PRs opened'],[data.reviews ?? active,data.reviews == null ? 'Active days' : 'Reviews']])}</div>${cover('story-cover')}</div>`,
+    () => `<div class="story-split"><div><div class="eyebrow">${data.year} MIXTAPE · ${clean(subtitle)}</div><h1>Your year<br>on record.</h1><p>A mix for ${clean(data.name)}, pressed from ${data.privateMix ? 'public activity and your authorized private repositories' : 'public GitHub activity'}.</p>${stats([[data.commits,data.limited ? 'Commits found' : 'Commits'],[data.prs,'PRs opened'],[data.reviews ?? active,data.reviews == null ? 'Active days' : 'Reviews']])}${data.counted?.previousTotal != null ? '<p>' + number(data.counted.total) + ' contributions on GitHub in ' + data.year + ', ' + number(data.counted.previousTotal) + ' in ' + (data.year - 1) + (data.year === yearNow ? ' (this year is not over)' : '') + '.</p>' : ''}</div>${cover('story-cover')}</div>`,
     () => `<div class="eyebrow">PEAK VOLUME</div><h1>${max ? new Date(Date.UTC(2025,loudest,1)).toLocaleString('en',{month:'long',timeZone:'UTC'}) + ' was loud.' : 'A quiet year.'}</h1><p>${max ? number(max) + (data.limited ? ' commits found in the busiest month of this sample.' : ' commits in your busiest month.') : 'No public commits surfaced for this year.'}</p>
       <div class="bars" aria-label="Monthly commits">${monthly.map((amount,i) => `<div title="${months[i]}: ${amount} commits"><span class="bar ${max && amount === max ? 'peak' : ''}" style="--height:${max ? amount / max * 100 : 0}%"></span><span>${months[i]}</span></div>`).join('')}</div>
       ${stats([[active,'Active days'],[streak,'Longest streak (days)'],[peak?.[1] ?? 0,peak ? 'Commits on ' + date(peak[0]) : 'Peak day']])}`,
     () => `<div class="eyebrow">QUARTERLY TRACKLIST</div><h1>What you shipped.</h1><p>${data.demo ? 'Open a repository to see its dated commits.' : number(data.repositoryCount) + (data.privateMix ? ' repositories found. Open any repository' : ' public repositories found. Open any repository') + ' to see its dated commits.'}</p><div class="repo-filter"><label for="repo-filter">Find a repository</label><input type="search" id="repo-filter" value="${clean(repositoryFilter)}" placeholder="Search by repo or owner"></div><div class="tracklist">${tracklist()}</div><p id="track-empty" role="status" hidden>No matching repositories.</p>`,
     () => `<div class="eyebrow">DEEP CUTS</div><h1>Behind the mix.</h1>${standout ? `<div class="standout"><span>${data.limited ? 'TOP PROJECT IN THIS SCAN' : 'TOP PROJECT'}</span><strong>${clean(standout[0])}</strong><span>${number(standout[1])} commits</span></div>` : ''}<div class="detail-grid"><section><h2>Project languages</h2><p>Primary languages of contributing repositories with available metadata.</p>${languages.length ? languages.map(([name,count]) => `<div class="meter"><span>${clean(name)}</span><i style="--fill:${count / languages[0][1] * 100}%"></i><b>${count}</b></div>`).join('') : '<p>No matching repository languages found.</p>'}</section><section><h2>Commit sizes</h2><p>${sizes ? 'A sample of ' + sizes + ' commits, grouped by lines changed.' : 'Commit sizes are unavailable for this mix.'}</p>${sizes ? data.sizes.map((count,i) => `<div class="meter"><span>${['Under 50','50–249','250+'][i]}</span><i style="--fill:${count / sizes * 100}%"></i><b>${count}</b></div>`).join('') : ''}</section></div>`,
-    () => data.privateMix ? `<div class="eyebrow">PRIVATE SESSION</div><h1>For your ears only.</h1><p>This mix includes private repository activity. View it in this tab, or go back and play the public mix to export a cover or tracklist.</p><a class="outline" href="./">Back to public recaps</a>` : `<div class="eyebrow">LINER NOTES</div><h1>Drop your cover.</h1><div class="share-grid"><div class="share-card"><span>PUSHPRINT RECORDS <b>${data.year}</b></span><strong>@${clean(data.username)}</strong><p>${number(data.commits)} commits · ${number(streak)} day streak</p><span>${clean(languages.slice(0,3).map(([name]) => name).join(' / ') || 'PUBLIC GITHUB MIX')}</span></div><div><label for="notes">Add your own liner notes</label><textarea id="notes" maxlength="1200" rows="4" placeholder="What are you proudest of shipping?">${clean(notes[0])}</textarea><div class="share-actions"><button class="primary" id="download">${icon('download')} Cover PNG</button><button class="outline" id="markdown">Notes .md</button><button class="text-button" id="copy">Copy recap link ${icon('external',13)}</button></div><p id="status" role="status"></p></div></div>`,
+    () => data.privateMix ? `<div class="eyebrow">PRIVATE SESSION</div><h1>For your ears only.</h1><p>This mix includes private repository activity. View it in this tab, or go back and play the public mix to export a cover or tracklist.</p><a class="outline" href="./">Back to public recaps</a>` : `<div class="eyebrow">LINER NOTES</div><h1>Drop your cover.</h1><div class="share-grid"><div class="share-card"><span>PUSHPRINT RECORDS <b>${data.year}</b></span><strong>@${clean(data.username)}</strong><p>${number(data.commits)} commits · ${number(streak)} day streak</p><span>${clean(languages.slice(0,3).map(([name]) => name).join(' / ') || 'PUBLIC GITHUB MIX')}</span></div><div><label for="notes">Add your own liner notes</label><textarea id="notes" maxlength="1200" rows="4" placeholder="What are you proudest of shipping?">${clean(notes[0])}</textarea><div class="share-actions"><button class="primary" id="download">${icon('download')} Cover PNG</button><button class="outline" id="story">Story PNG</button><button class="outline" id="markdown">Notes .md</button><button class="text-button" id="copy">Share recap ${icon('share',13)}</button></div><p><a href="./">Make your own mix</a></p><p id="status" role="status"></p></div></div>`,
   ];
   app.innerHTML = `<section class="player theme-${step}" aria-label="Recap player">
     <div class="player-top"><span>${icon('record')} ${clean(subtitle)} · ${data.year}</span><div class="player-tools"><button id="soundtrack" class="soundtrack" type="button">${icon('audio', 17)}</button><a href="./" aria-label="Exit recap">×</a></div></div>
@@ -606,7 +610,8 @@ function render() {
       notes[0] = event.target.value;
       try { localStorage.setItem(notesKey(), JSON.stringify(notes)); } catch {}
     };
-    $('#download').onclick = downloadCover;
+    $('#download').onclick = () => downloadCover(false);
+    $('#story').onclick = () => downloadCover(true);
     $('#markdown').onclick = () => {
       const lines = ['# ' + data.year + ' Pushprint — @' + data.username,
         '', data.commits + ' commits · ' + streak + ' day streak', '', notes[0] || '', '', '## Tracklist', ''];
@@ -621,6 +626,14 @@ function render() {
       $('#status').textContent = 'Liner notes downloaded.';
     };
     $('#copy').onclick = async () => {
+      if (navigator.share) {
+        try {
+          await navigator.share({title: '@' + data.username + ' · ' + data.year + ' Pushprint', url: location.href});
+          return;
+        } catch (error) {
+          if (error.name === 'AbortError') return;
+        }
+      }
       try {
         await navigator.clipboard.writeText(location.href);
         $('#status').textContent = 'Recap link copied.';
@@ -640,14 +653,15 @@ function download(blob, extension) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function downloadCover() {
+async function downloadCover(story) {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 1080;
+  canvas.width = 1080;
+  canvas.height = story ? 1920 : 1080;
   const context = canvas.getContext('2d');
   const recap = data;
   const {streak} = summary();
   context.fillStyle = '#c6b6fb';
-  context.fillRect(0,0,1080,1080);
+  context.fillRect(0, 0, 1080, canvas.height);
   const image = new Image();
   image.src = coverUrl;
   try {
@@ -664,6 +678,14 @@ async function downloadCover() {
     context.fill();
   }
   if (recap !== data) return;
+  // The story is the square cover centred in a 9:16 frame, clear of phone app chrome.
+  if (story) {
+    const square = context.getImageData(0, 0, 1080, 1080);
+    context.fillStyle = '#c6b6fb';
+    context.fillRect(0, 0, 1080, 1920);
+    context.putImageData(square, 0, 420);
+    context.translate(0, 420);
+  }
   context.fillStyle = '#1c1920';
   context.font = 'bold 45px monospace';
   context.fillText('PUSHPRINT / ' + data.year, 65, 130);

@@ -1,10 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { parseSources, recap } from './public/github-recap.js';
+import { recap } from './public/github-recap.js';
 
 const currentYear = new Date().getUTCFullYear();
-const cache = new Map();
 const sessions = new Map();
 const states = new Map();
 const appId = process.env.GITHUB_APP_CLIENT_ID;
@@ -22,16 +21,31 @@ const oauthReady = Boolean(oauthId && oauthSecret && (!appId || callback));
 const owner = (process.env.PUSHPRINT_OWNER || 'flyboy-byte').toLowerCase();
 const sessionMaxAge = 8 * 3600;
 const privateLimit = 12;
+// 'owner' keeps private mixes to PUSHPRINT_OWNER. 'anyone' lets each GitHub App user play only their own.
+const openToAll = process.env.PUSHPRINT_PRIVATE === 'anyone';
+const host = process.env.HOST || '127.0.0.1';
+const secure = Boolean(callback?.startsWith('https:'));
+// __Host- stops a sibling subdomain from planting these cookies; browsers require Secure for it.
+const prefix = secure ? '__Host-' : '';
+const sessionCookie = prefix + 'pushprint';
+const stateCookie = prefix + 'pushprint_state';
+const maxPending = 500;
+const maxSessions = 500;
+const securityHeaders = {
+  'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  ...(secure ? {'Strict-Transport-Security': 'max-age=31536000'} : {}),
+};
 const nonce = () => randomBytes(32).toString('hex');
 const cookie = (key, value, age) => key + '=' + value + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + age
-  + (callback?.startsWith('https:') ? '; Secure' : '');
+  + (secure ? '; Secure' : '');
 function cleanup(map) {
   for (const [key, item] of map) if (item.expires < Date.now()) map.delete(key);
 }
 
-const usernamePattern = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i;
 const assets = new Map([
-  ['/beat.mp3', 'audio/mpeg'], ['/cover.webp', 'image/webp'], ['/app.js', 'text/javascript'], ['/github-recap.js', 'text/javascript'], ['/style.css', 'text/css'],
+  ['/beat.mp3', 'audio/mpeg'], ['/cover.webp', 'image/webp'], ['/og.png', 'image/png'], ['/app.js', 'text/javascript'], ['/github-recap.js', 'text/javascript'], ['/style.css', 'text/css'],
   ['/space.woff2', 'font/woff2'], ['/mono.woff2', 'font/woff2'],
 ]);
 
@@ -78,13 +92,31 @@ async function appPrivateSources(token) {
 }
 
 
-createServer(async (request, response) => {
-  const url = new URL(request.url, 'http://localhost');
+// Revoking is best effort: the session is already gone if GitHub cannot be reached.
+async function revoke(token) {
+  try {
+    await fetch('https://api.github.com/applications/' + oauthId + '/token', {
+      method: 'DELETE', body: JSON.stringify({access_token: token}), redirect: 'error', signal: AbortSignal.timeout(8000),
+      headers: {Accept: 'application/vnd.github+json', 'User-Agent': 'Pushprint',
+        Authorization: 'Basic ' + Buffer.from(oauthId + ':' + oauthSecret).toString('base64')},
+    });
+  } catch {}
+}
+
+async function handle(request, response) {
+  for (const [name, value] of Object.entries(securityHeaders)) response.setHeader(name, value);
+  let url;
+  try {
+    url = new URL(request.url, 'http://localhost');
+  } catch {
+    response.writeHead(400).end('Bad request');
+    return;
+  }
   const cookies = new Map((request.headers.cookie || '').split(/; */).map(value => value.split('=')));
-  const sessionKey = cookies.get('pushprint');
+  const sessionKey = cookies.get(sessionCookie);
   const session = sessions.get(sessionKey);
   const viewer = session?.expires > Date.now() ? session : null;
-  const privateAvailable = !!viewer && viewer.githubApp && viewer.user.login.toLowerCase() === owner;
+  const privateAvailable = !!viewer && viewer.githubApp && (openToAll || viewer.user.login.toLowerCase() === owner);
   if (url.pathname === '/api/session') {
     response.setHeader('Cache-Control', 'no-store');
     response.writeHead(200, {'Content-Type': 'application/json'}).end(JSON.stringify({configured: oauthReady, privateAvailable: !!privateAvailable, user: viewer?.user || null}));
@@ -92,6 +124,7 @@ createServer(async (request, response) => {
   }
   if (url.pathname === '/auth/login' && oauthReady) {
     cleanup(states);
+    if (states.size >= maxPending) states.delete(states.keys().next().value);
     const state = nonce();
     const verifier = nonce();
     states.set(state, {verifier, expires: Date.now() + 600000});
@@ -103,7 +136,7 @@ createServer(async (request, response) => {
     if (!appId) params.set('scope', 'read:user');
     if (callback) params.set('redirect_uri', callback);
     response.setHeader('Cache-Control', 'no-store');
-    response.writeHead(302, {Location: 'https://github.com/login/oauth/authorize?' + params, 'Set-Cookie': cookie('pushprint_state', state, 600)}).end();
+    response.writeHead(302, {Location: 'https://github.com/login/oauth/authorize?' + params, 'Set-Cookie': cookie(stateCookie, state, 600)}).end();
     return;
   }
   if (url.pathname === '/auth/callback' && oauthReady) {
@@ -112,7 +145,7 @@ createServer(async (request, response) => {
     const code = url.searchParams.get('code');
     const pending = states.get(state);
     try {
-      if (!code || !pending || pending.expires < Date.now() || state !== cookies.get('pushprint_state')) throw new Error('Invalid OAuth callback');
+      if (!code || !pending || pending.expires < Date.now() || state !== cookies.get(stateCookie)) throw new Error('Invalid OAuth callback');
       states.delete(state);
       const params = new URLSearchParams({client_id: oauthId, client_secret: oauthSecret, code, code_verifier: pending.verifier});
       if (callback) params.set('redirect_uri', callback);
@@ -123,27 +156,35 @@ createServer(async (request, response) => {
       const {access_token: token, expires_in: expiresIn} = await exchange.json();
       if (!exchange.ok || typeof token !== 'string' || (appId && !token.startsWith('ghu_'))) throw new Error('GitHub authorization failed');
       const user = await github('/user', token);
+      // An owner-only App keeps nothing for anyone else.
+      if (appId && !openToAll && user.login.toLowerCase() !== owner) {
+        await revoke(token);
+        response.writeHead(302, {Location: '/?connection=owner-only', 'Set-Cookie': cookie(stateCookie, '', 0)}).end();
+        return;
+      }
       cleanup(sessions);
       sessions.delete(sessionKey);
+      if (sessions.size >= maxSessions) sessions.delete(sessions.keys().next().value);
       const key = nonce();
       const maxAge = Number.isFinite(expiresIn) && expiresIn > 0 ? Math.min(expiresIn, sessionMaxAge) : sessionMaxAge;
       sessions.set(key, {user: {login: user.login}, token, githubApp: !!appId, expires: Date.now() + maxAge * 1000});
-      response.writeHead(302, {Location: '/?connected=1', 'Set-Cookie': [cookie('pushprint', key, maxAge), cookie('pushprint_state', '', 0)]}).end();
+      response.writeHead(302, {Location: '/?connected=1', 'Set-Cookie': [cookie(sessionCookie, key, maxAge), cookie(stateCookie, '', 0)]}).end();
     } catch {
-      response.writeHead(302, {Location: '/?connection=failed', 'Set-Cookie': cookie('pushprint_state', '', 0)}).end();
+      response.writeHead(302, {Location: '/?connection=failed', 'Set-Cookie': cookie(stateCookie, '', 0)}).end();
     }
     return;
   }
   if (url.pathname === '/auth/logout' && request.method === 'POST') {
     sessions.delete(sessionKey);
-    response.writeHead(204, {'Set-Cookie': cookie('pushprint', '', 0)}).end();
+    if (session) await revoke(session.token);
+    response.writeHead(204, {'Set-Cookie': cookie(sessionCookie, '', 0)}).end();
     return;
   }
   if (url.pathname === '/api/private') {
     response.setHeader('Content-Type', 'application/json; charset=utf-8');
     response.setHeader('Cache-Control', 'no-store');
     if (!privateAvailable) {
-      response.writeHead(403).end(JSON.stringify({error: 'Private mixes are available only to the signed-in owner.'}));
+      response.writeHead(403).end(JSON.stringify({error: 'Sign in with an account that may play a private mix.'}));
       return;
     }
     if (request.method === 'POST' && request.headers.origin && request.headers.origin !== callbackUrl?.origin) {
@@ -178,32 +219,6 @@ createServer(async (request, response) => {
     }
     return;
   }
-  if (url.pathname === '/api/recap') {
-    const username = url.searchParams.get('username') || '';
-    const year = Number(url.searchParams.get('year'));
-    response.setHeader('Content-Type', 'application/json; charset=utf-8');
-    if (!usernamePattern.test(username) || !Number.isInteger(year) || year < 2008 || year > currentYear) {
-      response.writeHead(400).end(JSON.stringify({error: 'Enter a valid GitHub username and year.'}));
-      return;
-    }
-    const rawSources = url.searchParams.get('sources') || '';
-    let key;
-    try {
-      const sources = parseSources(rawSources);
-      key = JSON.stringify([username.toLowerCase(), year, viewer ? sessionKey : 'public', sources]);
-      let entry = cache.get(key);
-      if (!entry || entry.expires < Date.now()) {
-        if (cache.size >= 100) cache.delete(cache.keys().next().value);
-        entry = {expires: Date.now() + 300000, data: recap(github, username, year, viewer?.token || process.env.GITHUB_TOKEN, sources)};
-        cache.set(key, entry);
-      }
-      response.end(JSON.stringify(await entry.data));
-    } catch (error) {
-      cache.delete(key);
-      response.writeHead(error.status || 502).end(JSON.stringify({error: error.status ? error.message : 'GitHub could not be reached. Try again or explore the sample recap.'}));
-    }
-    return;
-  }
   const entry = assets.has(url.pathname) ? [url.pathname, assets.get(url.pathname)]
     : /^\/(?:recap\/[a-z\d-]+\/?)?$/i.test(url.pathname) ? ['/index.html', 'text/html'] : null;
   if (!entry) {
@@ -214,10 +229,18 @@ createServer(async (request, response) => {
     const [file, type] = entry;
     let body = await readFile(new URL('./public' + file, import.meta.url));
     if (type === 'text/html') {
-      body = body.toString().replace('<head>', '<head><base href="/"><meta name="pushprint-mode" content="server">');
+      body = body.toString().replace('<head>', '<head><base href="/"><meta name="pushprint-mode" content="server">'
+        + (secure ? '<meta property="og:image" content="' + callbackUrl.origin + '/og.png">' : ''));
     }
     response.writeHead(200, {'Content-Type': type + (/^(audio|font|image)\//.test(type) ? '' : '; charset=utf-8')}).end(body);
   } catch {
     response.writeHead(500).end('Could not load app');
   }
-}).listen(process.env.PORT || 3000, '0.0.0.0');
+}
+
+createServer((request, response) => {
+  handle(request, response).catch(() => {
+    if (!response.headersSent) response.writeHead(500);
+    response.end();
+  });
+}).listen(process.env.PORT || 3000, host);

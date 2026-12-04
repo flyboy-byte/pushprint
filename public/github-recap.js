@@ -4,6 +4,7 @@ function search(github, kind, query, page = 1, size = 100, token) {
 
 const searchPageSize = 100;
 const searchResultLimit = 1000;
+const gapLimit = 10;
 
 async function collectCommits(github, login, year, first, token, {deep = false, signal} = {}) {
   const commits = [...first.items];
@@ -83,6 +84,40 @@ async function collectCommits(github, login, year, first, token, {deep = false, 
   return {commits, limited};
 }
 
+const contributionQuery = `query($login:String!,$from:DateTime!,$to:DateTime!){user(login:$login){contributionsCollection(from:$from,to:$to){
+totalCommitContributions totalPullRequestContributions totalPullRequestReviewContributions totalIssueContributions restrictedContributionsCount
+contributionCalendar{totalContributions weeks{contributionDays{date contributionCount}}}
+commitContributionsByRepository(maxRepositories:100){repository{nameWithOwner isPrivate} contributions{totalCount}}}}}`;
+
+// GitHub's own figures, as on the profile graph. Needs a token; returns null when unavailable.
+export async function contributions(github, login, year, token) {
+  if (!token) return null;
+  try {
+    const result = await github('/graphql', token, {method: 'POST', body: JSON.stringify({
+      query: contributionQuery, variables: {login, from: year + '-01-01T00:00:00Z', to: year + '-12-31T23:59:59Z'},
+    })});
+    const data = result?.data?.user?.contributionsCollection;
+    if (!data?.contributionCalendar) return null;
+    return {
+      commits: data.totalCommitContributions,
+      total: data.contributionCalendar.totalContributions,
+      prs: data.totalPullRequestContributions,
+      reviews: data.totalPullRequestReviewContributions,
+      issues: data.totalIssueContributions,
+      restricted: data.restrictedContributionsCount,
+      days: Object.fromEntries(data.contributionCalendar.weeks.flatMap(week => week.contributionDays)
+        .filter(day => day.contributionCount && day.date.startsWith(year + '-'))
+        .map(day => [day.date, day.contributionCount])),
+      repositories: data.commitContributionsByRepository
+        .filter(entry => !entry.repository.isPrivate)
+        .map(entry => ({name: entry.repository.nameWithOwner, count: entry.contributions.totalCount}))
+        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function parseSources(input) {
   const sources = new Map();
   for (const entry of input.split(/[\n,]+/).map(value => value.trim()).filter(Boolean)) {
@@ -139,10 +174,27 @@ export async function recap(github, username, year, token, sources = [], options
   ]);
   const {commits, limited} = await collectCommits(github, user.login, year, first, token, options);
   options.signal?.throwIfAborted();
+  // A private mix lists private sources too, so a public profile figure would not compare.
+  const privateMix = sources.some(source => source.private);
+  const counted = privateMix ? null : await contributions(github, user.login, year, token);
+  const previous = counted && year > 2008 ? await contributions(github, user.login, year - 1, token) : null;
+  // Where GitHub counts more commits in a repo than search returned, read that repo's history directly.
+  const found = new Map();
+  for (const item of new Map(commits.filter(item => item.commit.author.date?.startsWith(year + '-'))
+    .map(item => [item.repository.full_name.toLowerCase() + ':' + item.sha, item])).values()) {
+    const name = item.repository.full_name.toLowerCase();
+    found.set(name, (found.get(name) || 0) + 1);
+  }
+  const named = new Set(sources.filter(source => !source.ref).map(source => source.name.toLowerCase()));
+  const gaps = (counted?.repositories || [])
+    .filter(repo => !named.has(repo.name.toLowerCase()) && repo.count > (found.get(repo.name.toLowerCase()) || 0))
+    .sort((a, b) => b.count - (found.get(b.name.toLowerCase()) || 0) - (a.count - (found.get(a.name.toLowerCase()) || 0)))
+    .slice(0, gapLimit);
+  const targets = [...sources, ...gaps.map(repo => ({name: repo.name}))];
   const scans = [];
-  for (let index = 0; index < sources.length; index += 2) {
+  for (let index = 0; index < targets.length; index += 2) {
     options.signal?.throwIfAborted();
-    const batch = sources.slice(index, index + 2);
+    const batch = targets.slice(index, index + 2);
     scans.push(...await Promise.all(batch.map(source => scanSource(github, source, user.login, year, token))));
   }
   if (searchError && !scans.some(scan => scan.state !== 'unavailable')) throw searchError;
@@ -212,7 +264,8 @@ export async function recap(github, username, year, token, sources = [], options
   });
   return {
     tracks, username: user.login, name: user.name || user.login, avatar: user.avatar_url, year,
-    commits: unique.size, searchMatches: first.total_count, prs: pulls?.total_count ?? null, reviews: null,
+    commits: unique.size, searchMatches: first.total_count, prs: pulls?.total_count ?? null, reviews: counted?.reviews ?? null,
+    counted: counted && {commits: counted.commits, total: counted.total, issues: counted.issues, previousTotal: previous?.total ?? null},
     days, languages, sizes, scannedMatches: indexedMatches, repositoryCount: repoNames.size,
     added, searchUnavailable: !!searchError, sources: scans.map(scan => ({
       source: scan.source, state: scan.state, commitCount: new Set(scan.commits.map(item => item.sha)).size,

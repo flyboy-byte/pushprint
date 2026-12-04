@@ -18,7 +18,7 @@ Read the [README](README.md) for the product and setup, [CONTRIBUTING](CONTRIBUT
 
 ## Protect private data
 
-- Only the connected owner may request a private mix. Node additionally requires a GitHub App session and checks the intersection of the user's and the app installation's repository access. Public repo inputs stay public even when the caller is authenticated.
+- By default only the connected owner may request a private mix. `PUSHPRINT_PRIVATE=anyone` is an explicit opt-in where each account gets only its own. Node additionally requires a GitHub App session and checks the intersection of the user's and the app installation's repository access. Public repo inputs stay public even when the caller is authenticated.
 - Keep private results out of share URLs, PNGs, Markdown exports, saved notes, build artifacts, and the public badge. Keep browser tokens in tab memory and OAuth credentials and tokens on the server.
 - Use synthetic credentials and repositories in tests. Keep secrets and real private commit data out of fixtures, logs, screenshots, and commits.
 

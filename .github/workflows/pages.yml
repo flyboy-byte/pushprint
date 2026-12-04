@@ -29,6 +29,7 @@ jobs:
       - run: npm run build:pages
         env:
           PUSHPRINT_AUTH_URL: ${{ vars.PUSHPRINT_AUTH_URL }}
+          PUSHPRINT_SITE_URL: ${{ vars.PUSHPRINT_SITE_URL }}
           GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { connect } from 'node:net';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout } from 'node:timers/promises';
@@ -17,6 +18,7 @@ globalThis.fetch = async (input, options) => {
     return Response.json({access_token: 'ghu_' + label, expires_in: 3600});
   }
   const token = options.headers.Authorization;
+  if (url.pathname.startsWith('/applications/')) return new Response(null, {status:204});
   const owner = 'Bearer ghu_owner';
   const privateRepo = {full_name:'flyboy-byte/hidden-project', private:true, default_branch:'main', pushed_at:'2026-11-01T00:00:00Z'};
   if (url.pathname === '/user') return Response.json({login: token === owner ? 'flyboy-byte' : 'guest'});
@@ -40,26 +42,68 @@ globalThis.fetch = async (input, options) => {
 };
 `;
 
-test('GitHub App OAuth verifies PKCE and limits private recaps to the authorized owner', async t => {
-  const port = 31917;
+async function start(t, port, env = {}) {
   const base = 'http://localhost:' + port;
   const mock = 'data:text/javascript;base64,' + Buffer.from(mockedGitHub).toString('base64');
   const server = spawn(process.execPath, ['--import', mock, 'server.js'], {
     env: {
       ...process.env, PORT: String(port), PUSHPRINT_OWNER: 'flyboy-byte',
       GITHUB_APP_CLIENT_ID: 'app-id', GITHUB_APP_CLIENT_SECRET: 'app-secret',
-      GITHUB_REDIRECT_URI: base + '/auth/callback',
+      GITHUB_REDIRECT_URI: base + '/auth/callback', ...env,
     },
   });
   const exited = once(server, 'exit');
   t.after(async () => { server.kill(); await exited; });
   let ready;
-  for (let attempt = 0; attempt < 25; attempt++) {
+  for (let attempt = 0; attempt < 100; attempt++) {
     try { ready = await fetch(base + '/api/session'); break; }
     catch { await setTimeout(40); }
   }
   assert.equal(ready?.status, 200);
-  const request = (path, options = {}) => fetch(base + path, {redirect: 'manual', ...options});
+  return (path, options = {}) => fetch(base + path, {redirect: 'manual', ...options});
+}
+
+async function attempt(request, code) {
+  const login = await request('/auth/login');
+  const state = new URL(login.headers.get('location')).searchParams;
+  return request('/auth/callback?' + new URLSearchParams({state: state.get('state'), code: code + '.' + state.get('code_challenge')}),
+    {headers: {Cookie: login.headers.get('set-cookie').split(';')[0]}});
+}
+
+test('a malformed request target does not stop the server', async t => {
+  await start(t, 31918);
+  const socket = connect(31918, 'localhost');
+  await once(socket, 'connect');
+  socket.end('GET // HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n');
+  let reply = '';
+  for await (const chunk of socket) reply += chunk;
+  assert.match(reply, /^HTTP\/1\.1 400/);
+  assert.equal((await fetch('http://localhost:31918/api/session')).status, 200);
+});
+
+test('owner-only mode stores no session for other accounts', async t => {
+  const request = await start(t, 31919);
+  const response = await attempt(request, 'guest');
+  assert.equal(response.headers.get('location'), '/?connection=owner-only');
+  assert.equal(response.headers.getSetCookie().some(value => /^pushprint=/.test(value)), false);
+});
+
+test('open mode gives each account only its own session', async t => {
+  const request = await start(t, 31920, {PUSHPRINT_PRIVATE: 'anyone'});
+  const sign = async code => ({headers: {Cookie: (await attempt(request, code)).headers.getSetCookie()[0].split(';')[0]}});
+  const owner = await sign('owner');
+  const guest = await sign('guest');
+  const session = options => request('/api/session', options).then(response => response.json());
+  assert.equal((await session(guest)).user.login, 'guest');
+  assert.equal((await session(owner)).user.login, 'flyboy-byte');
+  // The mock rejects installation lookups for any token but the owner's.
+  const denied = await request('/api/private', guest);
+  assert.notEqual(denied.status, 200);
+  assert.doesNotMatch(await denied.text(), /hidden-project/);
+});
+
+test('GitHub App OAuth verifies PKCE and limits private recaps to the authorized owner', async t => {
+  const request = await start(t, 31917);
   const json = response => response.json();
   async function signIn(code, inspectBadState = false) {
     const login = await request('/auth/login');
@@ -86,9 +130,6 @@ test('GitHub App OAuth verifies PKCE and limits private recaps to the authorized
   }
 
   assert.equal((await request('/api/private')).status, 403);
-  const guest = await signIn('guest');
-  assert.equal((await request('/api/private', {headers: guest.headers})).status, 403);
-
   const owner = await signIn('owner', true);
   assert.deepEqual(await request('/api/session', owner).then(json), {
     configured: true, privateAvailable: true, user: {login: 'flyboy-byte'},
@@ -106,8 +147,7 @@ test('GitHub App OAuth verifies PKCE and limits private recaps to the authorized
   const commit = mix.tracks[3].projects[0].commits[0];
   assert.equal(commit.title, 'Private commit');
 
-  const publicResponse = await request('/api/recap?username=flyboy-byte&year=2026&sources=flyboy-byte%2Fhidden-project', owner);
-  assert.equal((await publicResponse.json()).commits, 0);
+  assert.equal((await request('/api/recap?username=flyboy-byte&year=2026', owner)).status, 404);
   await request('/auth/logout', {method:'POST', headers:owner.headers});
   assert.equal((await request('/api/private', owner)).status, 403);
 });

@@ -7,6 +7,10 @@
 - The Pages token connection is deployed. It accepts a fine-grained token for the current tab. The connected owner can play a private mix from repos that token can read.
 - The Node GitHub App flow is implemented and tested with mocked GitHub responses. There is no verified production OAuth callback deployment or real account test. The Pages build can link to a configured Node origin when there is one. See [Account connection and private mixes](../README.md#account-connection-and-private-mixes).
 
+## Built 2026-12-03
+
+Public recaps run in the browser in both modes; the Node server only signs in and serves private mixes. Server hardening, profile figures and gap scans, profile card, link preview, story export, native share, year-over-year line and default year. See [the scope](SCOPE.md) for what is left.
+
 ## Product intent and references
 
 Pushprint tells a developer's year through the repos and commits behind it. The player moves from **Cover** to **Peak Volume**, **Tracklist**, **Deep Cuts**, and **Liner Notes**. The visual direction is a music recap with original vinyl artwork, short slides, and an optional beat. The private mix is for the site owner. Public username lookup and fork setup stay simple.
@@ -30,7 +34,7 @@ The owner clarified that these are references for improvements to Pushprint. Kee
 | [`public/index.html`](../public/index.html), [`public/style.css`](../public/style.css) | Page shell, connection dialogs, and responsive visuals. |
 | [`public/app.js`](../public/app.js) | Five-track player, routing, coverage continuation, connection UI, public exports, and local liner notes. |
 | [`public/github-recap.js`](../public/github-recap.js) | Shared GitHub query scheduling, direct scans, deduplication, and recap aggregation. |
-| [`server.js`](../server.js) | Node static and API routes, GitHub App authorization, and server-side owner checks. |
+| [`server.js`](../server.js) | Node static, sign-in and private routes, GitHub App authorization, and server-side owner checks. |
 | [`scripts/build-pages.js`](../scripts/build-pages.js) and [Pages workflow](../.github/workflows/pages.yml) | Produce `dist/`, generate the public badge, and optionally configure a link from Pages to a hosted Node sign-in. |
 | [`test/`](../test/) | Regression tests for coverage, repo access, and GitHub App OAuth with synthetic responses. |
 
@@ -46,7 +50,7 @@ The owner clarified that these are references for improvements to Pushprint. Kee
 
 **Pages-only.** The browser calls the GitHub API directly. A fine-grained token stays in tab memory and clears on reload or disconnect. The app checks the returned GitHub login against the Pages host owner, or the configured `pushprint-owner` for custom domains. The owner can mix up to 12 recently pushed private repos accessible to the selected token. The app does not add that data to the public URL, exports, or local notes.
 
-**Node with a GitHub App.** `/auth/login` creates a short-lived state and PKCE verifier. The callback checks state, then submits the code and PKCE verifier to GitHub from the server and verifies the returned identity. The browser gets an opaque session cookie. Sessions are kept in process memory and expire within eight hours or when the server restarts. `/api/private` requires the configured owner and an App session. The server rechecks accessible installations and repos before scanning, and returns private responses with `Cache-Control: no-store`. The legacy OAuth App settings support public lookups.
+**Node with a GitHub App.** `/auth/login` creates a short-lived state and PKCE verifier. The callback checks state, then submits the code and PKCE verifier to GitHub from the server and verifies the returned identity. The browser gets an opaque session cookie. Sessions are kept in process memory and expire within eight hours or when the server restarts. `/api/private` requires the configured owner and an App session. The server rechecks accessible installations and repos before scanning, and returns private responses with `Cache-Control: no-store`. The legacy OAuth App settings only sign a visitor in.
 
 **Public badge.** Pages serves a generated SVG from the build. CI uses a public PR search and can fall back to a generic badge if GitHub search is unavailable. The badge never includes data from a signed-in private mix.
 

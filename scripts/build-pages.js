@@ -1,4 +1,6 @@
 import { cp, readFile, writeFile } from 'node:fs/promises';
+import { contributions } from '../public/github-recap.js';
+import { renderCard } from './card.js';
 
 const source = new URL('../public/', import.meta.url);
 const output = new URL('../dist/', import.meta.url);
@@ -19,6 +21,14 @@ if (auth) {
 
 const login = process.env.GITHUB_REPOSITORY_OWNER || 'flyboy-byte';
 if (!/^[a-z\d](?:[a-z\d-]{0,38})$/i.test(login)) throw new Error('Invalid repository owner.');
+
+// Link previews need absolute URLs. Set PUSHPRINT_SITE_URL for a custom domain.
+const repository = process.env.GITHUB_REPOSITORY?.split('/')[1] || 'pushprint';
+const site = new URL(process.env.PUSHPRINT_SITE_URL || `https://${login.toLowerCase()}.github.io/${repository}/`);
+if (site.protocol !== 'https:' || /["<>]/.test(site.href)) throw new Error('PUSHPRINT_SITE_URL must be an HTTPS URL.');
+const base = site.href.replace(/\/?$/, '/');
+html = html.replace('<head>', `<head><meta property="og:url" content="${base}"><meta property="og:image" content="${base}og.png">`);
+await writeFile(index, html);
 const year = new Date().getUTCFullYear();
 let label = 'PUSHPRINT / PUBLIC MIX';
 if (process.env.GITHUB_ACTIONS === 'true') {
@@ -52,3 +62,30 @@ await writeFile(new URL('badge.svg', output),
   <text x="50" y="16" fill="#c8b7fa" font-family="monospace" font-size="9" font-weight="bold">${label}</text>
   <text x="50" y="30" fill="#fff" font-family="sans-serif" font-size="13" font-weight="bold">@${login}</text>
 </svg>\n`);
+
+// Profile cards from GitHub's own figures. Without a token or on any failure, no card is written.
+const token = process.env.GITHUB_TOKEN;
+const api = async (path, auth, init) => {
+  const response = await fetch('https://api.github.com' + path, {
+    ...init, redirect: 'error', signal: AbortSignal.timeout(15000),
+    headers: {Accept: 'application/vnd.github+json', 'User-Agent': 'Pushprint Pages build', Authorization: 'Bearer ' + auth},
+  });
+  if (!response.ok) throw new Error('GitHub ' + response.status);
+  return response.json();
+};
+const fonts = {
+  space: (await readFile(new URL('space.woff2', source))).toString('base64'),
+  mono: (await readFile(new URL('mono.woff2', source))).toString('base64'),
+};
+// In the first quarter the finished year is the one worth showing.
+const featured = new Date().getUTCMonth() < 3 ? year - 1 : year;
+for (const cardYear of [year, year - 1]) {
+  const figures = await contributions(api, login, cardYear, token);
+  if (!figures) continue;
+  for (const theme of ['dark', 'light']) {
+    const svg = renderCard({login, year: cardYear, figures}, {theme, fonts});
+    const suffix = theme === 'light' ? '-light' : '';
+    await writeFile(new URL('card-' + cardYear + suffix + '.svg', output), svg);
+    if (cardYear === featured) await writeFile(new URL('card' + suffix + '.svg', output), svg);
+  }
+}

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node --use-env-proxy server.js",
-    "check": "node --check server.js && node --check public/app.js && node --check public/github-recap.js",
+    "check": "node --check server.js && node --check public/app.js && node --check public/github-recap.js && node --check scripts/card.js && node --check scripts/build-pages.js",
     "build:pages": "node scripts/build-pages.js",
     "test": "node --test"
   },

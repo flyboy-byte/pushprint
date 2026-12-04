@@ -189,3 +189,6 @@ dialog p{line-height:1.5}
 .standout{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 14px;padding:12px 15px;border:1px solid #19171d75;border-radius:8px;background:#fff5}
 .standout strong{overflow-wrap:anywhere}
 .standout span{font:500 11px/1.45 var(--mono)}
+
+.story-cover{animation:drop .9s cubic-bezier(.2,.8,.2,1) both}
+@keyframes drop{from{opacity:0;transform:translateY(24px) rotate(-6deg)}}

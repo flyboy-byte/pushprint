@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseSources, recap} from '../public/github-recap.js';
+import {contributions, parseSources, recap} from '../public/github-recap.js';
 
 const repository = {full_name: 'owner/project', private: false, fork: false, default_branch: 'main', language: 'Rust'};
 const row = (sha, date = '2026-01-01T23:30:00-08:00') => ({
@@ -80,4 +80,45 @@ test('private history requires an explicit private source and rejects a public s
   const privateResult = await recap(api, 'alex', 2026, 'test-token', [{name: 'owner/project', private: true}]);
   assert.equal(privateResult.commits, 1);
   assert.equal(historyCalls, 1);
+});
+
+test('profile figures need a token, drop private repo names, and fail soft', async () => {
+  assert.equal(await contributions(async () => assert.fail('no request without a token'), 'alex', 2026), null);
+  assert.equal(await contributions(async () => { throw new Error('down'); }, 'alex', 2026, 'token'), null);
+  const entry = (name, isPrivate, totalCount) => ({repository: {nameWithOwner: name, isPrivate}, contributions: {totalCount}});
+  const api = async (path, token, init) => {
+    assert.equal(path, '/graphql');
+    assert.equal(init.method, 'POST');
+    return {data: {user: {contributionsCollection: {
+      totalCommitContributions: 5, totalPullRequestContributions: 1, totalPullRequestReviewContributions: 2,
+      totalIssueContributions: 0, restrictedContributionsCount: 3,
+      contributionCalendar: {totalContributions: 9, weeks: [{contributionDays: [
+        {date: '2025-12-31', contributionCount: 4}, {date: '2026-01-01', contributionCount: 9}, {date: '2026-01-02', contributionCount: 0},
+      ]}]},
+      commitContributionsByRepository: [entry('alex/secret', true, 9), entry('alex/open', false, 5)],
+    }}}};
+  };
+  const result = await contributions(api, 'alex', 2026, 'token');
+  assert.deepEqual(result.days, {'2026-01-01': 9});
+  assert.deepEqual(result.repositories, [{name: 'alex/open', count: 5}]);
+  assert.equal(result.reviews, 2);
+});
+
+test('repos GitHub counts higher than search returned are read directly', async () => {
+  const api = async path => {
+    if (path === '/users/alex') return {login: 'alex'};
+    if (path.startsWith('/search/commits?')) return {total_count: 1, items: [row('shared')]};
+    if (path.startsWith('/search/issues?')) return {total_count: 0};
+    if (path.startsWith('/users/alex/repos?')) return [];
+    if (path === '/graphql') return {data: {user: {contributionsCollection: {
+      contributionCalendar: {totalContributions: 2, weeks: []},
+      commitContributionsByRepository: [{repository: {nameWithOwner: 'owner/project', isPrivate: false}, contributions: {totalCount: 2}}],
+    }}}};
+    if (path === '/repos/owner/project') return repository;
+    if (path.startsWith('/repos/owner/project/commits?')) return [row('shared'), row('unindexed')];
+    return {stats: {total: 10}};
+  };
+  const result = await recap(api, 'alex', 2026, 'token');
+  assert.equal(result.commits, 2);
+  assert.equal(result.added, 1);
 });
