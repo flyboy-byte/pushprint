@@ -1,0 +1,55 @@
+name: Publish Pushprint backend release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing version tag, for example v1.0.0
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backend-release-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate release tag
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.version }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm run check && npm test && npm run build:pages
+      - name: Package and verify
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          npm run package:server -- "$VERSION"
+          (cd release && sha256sum -c "pushprint-server-$VERSION.tar.gz.sha256")
+      - name: Publish release assets
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          archive="release/pushprint-server-$VERSION.tar.gz"
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release upload "$VERSION" "$archive" "$archive.sha256" --clobber
+            gh release edit "$VERSION" --draft=false
+          else
+            gh release create "$VERSION" "$archive" "$archive.sha256" --verify-tag \
+              --title "Pushprint Backend $VERSION" --generate-notes \
+              --notes "Self-hostable Node.js 24+ archive with a SHA-256 checksum. See the deployment and security review documents at this release tag."
+          fi

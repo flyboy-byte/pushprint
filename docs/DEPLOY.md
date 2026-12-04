@@ -75,4 +75,4 @@ npm run build:pages
 npm run package:server -- v1.0.0
 ```
 
-The packaging command uses Git, Node, and `sha256sum`. It archives a fixed list of files from the tag. Upload the archive and checksum from `release/` to the GitHub release for that tag.
+The packaging command uses Git, Node, and `sha256sum`. It archives a fixed list of files from the tag. Upload the archive and checksum from `release/` to the GitHub release for that tag, or run **Publish Pushprint backend release** from the Actions tab with the tag. That workflow checks, packages, and publishes the tagged code.
