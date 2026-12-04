@@ -37,16 +37,20 @@
   <dialog id="token-dialog">
     <form method="dialog"><button class="close" aria-label="Close">×</button></form>
     <h2>Connect GitHub</h2>
-    <p>Use a short-lived fine-grained token. For a private mix, pick the repositories to include and grant Contents read access on GitHub.</p>
-    <p>Your browser sends the token directly to GitHub and forgets it on reload or disconnect. Contents read access can read code in the repositories you select. Pushprint uses it for commit history and line counts.</p>
-    <p><a href="https://github.com/flyboy-byte/pushprint/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">Read the code ↗</a> · <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener noreferrer">Manage tokens on GitHub ↗</a></p>
-    <p><a href="https://github.com/settings/personal-access-tokens/new?name=Pushprint&amp;expires_in=7&amp;contents=read" target="_blank" rel="noopener noreferrer">Create a fine-grained token on GitHub ↗</a></p>
+    <p class="connect-lede">Press your private mix with a short-lived token of your own.</p>
+    <ol class="promises">
+      <li><span class="promise-icon lime" data-icon="branch"></span><div><strong>You pick the repos</strong><span>Make a fine-grained token, select repositories and grant Contents read access.</span></div></li>
+      <li><span class="promise-icon lilac" data-icon="lock"></span><div><strong>Straight to GitHub</strong><span>Your browser sends the token directly to GitHub and forgets it on reload or disconnect.</span></div></li>
+      <li><span class="promise-icon orange" data-icon="bars"></span><div><strong>Commits, not code</strong><span>Contents read access can read code in those repositories. Pushprint uses it for commit history and line counts.</span></div></li>
+    </ol>
+    <p><a class="outline connect-go" href="https://github.com/settings/personal-access-tokens/new?name=Pushprint&amp;expires_in=7&amp;contents=read" target="_blank" rel="noopener noreferrer">Create a token on GitHub <span aria-hidden="true">↗</span></a></p>
     <form id="token-form" autocomplete="off">
       <label for="github-token">Fine-grained token</label>
       <input id="github-token" type="password" required autocomplete="off" spellcheck="false" placeholder="github_pat_…">
       <p class="error" id="token-error" role="alert"></p>
-      <button class="primary" type="submit">Connect this tab</button>
+      <button class="primary connect-go" type="submit">Connect this tab <span data-icon="arrow"></span></button>
     </form>
+    <p class="connect-fine"><a href="https://github.com/flyboy-byte/pushprint/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">read the code ↗</a> · <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener noreferrer">manage tokens ↗</a></p>
   </dialog>
 </body>
 </html>

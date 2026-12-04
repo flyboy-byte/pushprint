@@ -126,7 +126,7 @@ Common elsewhere and missing here: contribution calendar, reviews and issues, ye
 Not seen in those READMEs: a dated commit-by-commit tracklist, a stated gap between listed and counted commits. That is the edge to build on.
 A read-only GitHub App is not unique (git-rewind has it).
 
-## Build progress (2026-12-03)
+## Build progress (2026-12-03, historical: current state is in HANDOFF.md)
 
 Done (12 tests pass on Node 24):
 

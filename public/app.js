@@ -222,8 +222,8 @@ async function playPrivate() {
   repositoryFilter = '';
   data = null;
   step = 0;
-  app.innerHTML = '<section class="state" role="status"><span class="spinner">' + icon('record',45) +
-    '</span><h1>Pressing your private mix…</h1><p>Reading the repositories GitHub authorized for this tab.</p><button id="cancel-private" class="text-button">Cancel</button></section>';
+  app.innerHTML = '<section class="state" role="status"><div class="vinyl spinning" aria-hidden="true"></div>' +
+    '<h1>Pressing your private mix…</h1><p>Reading the repositories GitHub authorized for this tab.</p><button id="cancel-private" class="text-button">Cancel</button></section>';
   $('#cancel-private').onclick = route;
   try {
     const result = serverMode ? await privateApi(year)
@@ -516,7 +516,7 @@ async function route() {
       home('Enter a valid GitHub username.');
       return;
     }
-    app.innerHTML = '<section class="state" role="status"><span class="spinner">' + icon('record',45) + '</span><h1>Pressing your record…</h1><p>' + (serverMode ? 'Reading every repo GitHub counts for @' + clean(lastName) + '. A big year can take a minute.' : 'Finding public activity for @' + clean(lastName) + '.') + '</p><a href="./">Back to home</a></section>';
+    app.innerHTML = '<section class="state" role="status"><div class="vinyl spinning" aria-hidden="true"></div><h1>Pressing your record…</h1><p>' + (serverMode ? 'Reading every repo GitHub counts for @' + clean(lastName) + '. A big year can take a minute.' : 'Finding public activity for @' + clean(lastName) + '.') + '</p><a href="./">Back to home</a></section>';
     try {
       const payload = await loadRecap(username, lastYear, lastSources);
       if (id !== ticket) return;
@@ -661,16 +661,16 @@ function render() {
     ${step === 2 && data.sources?.length ? '<ul>' + data.sources.map(source => '<li>' + clean(source.source) + ' · ' + ({complete:'Scanned', partial:'Partial scan', unavailable:'Unavailable'}[source.state]) + (source.state === 'unavailable' ? '' : ' · ' + number(source.commitCount) + ' commits found') + '</li>').join('') + '</ul>' : ''}
   </aside>` : '';
   const pages = [
-    () => `<div class="story-split"><div><div class="eyebrow">${data.year} MIXTAPE · ${clean(subtitle)}</div><h1>Your year<br>on record.</h1><p>A mix for ${clean(data.name)}, pressed from ${data.privateMix ? 'public activity and your authorized private repositories' : 'public GitHub activity'}.</p>${mixAccess}${stats([[data.commits,data.limited ? 'Commits found' : 'Commits'],[data.prs,'Public PRs opened'],[data.reviews ?? active,data.reviews == null ? 'Active days' : 'Reviews']])}${data.counted?.previousTotal != null ? '<p>' + number(data.counted.total) + ' contributions on GitHub in ' + data.year + ', ' + number(data.counted.previousTotal) + ' in ' + (data.year - 1) + (data.year === yearNow ? ' (this year is not over)' : '') + '.</p>' : ''}</div>${cover('story-cover')}</div>`,
+    () => `<div class="story-split"><div><div class="eyebrow">${data.year} MIXTAPE · ${clean(subtitle)}</div><h1>Your year<br>on record.</h1><p>A mix for ${clean(data.name)}, pressed from ${data.privateMix ? 'public activity and your authorized private repositories' : 'public GitHub activity'}.</p>${stats([[data.commits,data.limited ? 'Commits found' : 'Commits'],[data.prs,'Public PRs opened'],[data.reviews ?? active,data.reviews == null ? 'Active days' : 'Reviews']])}${data.counted?.previousTotal != null ? '<p>' + number(data.counted.total) + ' contributions on GitHub in ' + data.year + ', ' + number(data.counted.previousTotal) + ' in ' + (data.year - 1) + (data.year === yearNow ? ' (this year is not over)' : '') + '.</p>' : ''}${mixAccess}</div>${cover('story-cover')}</div>`,
     () => `<div class="eyebrow">PEAK VOLUME</div><h1>${max ? new Date(Date.UTC(2025,loudest,1)).toLocaleString('en',{month:'long',timeZone:'UTC'}) + ' was loud.' : 'A quiet year.'}</h1><p>${max ? number(max) + (data.limited ? ' commits found in the busiest month of this scan.' : ' commits in your busiest month.') : 'No commits surfaced for this year.'}</p>
       <div class="bars" aria-label="Monthly commits">${monthly.map((amount,i) => `<div title="${months[i]}: ${amount} commits"><span class="bar ${max && amount === max ? 'peak' : ''}" style="--height:${max ? amount / max * 100 : 0}%"></span><span>${months[i]}</span></div>`).join('')}</div>
       ${stats([[active,'Active days'],[streak,'Longest streak (days)'],[peak?.[1] ?? 0,peak ? 'Commits on ' + date(peak[0]) : 'Peak day']])}`,
     () => `<div class="eyebrow">QUARTERLY TRACKLIST</div><h1>What you shipped.</h1><p>${data.demo ? 'Open a repository to see its dated commits.' : number(data.repositoryCount) + (data.privateMix ? ' repositories found. Open any repository' : ' public repositories found. Open any repository') + ' to see its dated commits.'}</p><div class="repo-filter"><label for="repo-filter">Find a repository</label><input type="search" id="repo-filter" value="${clean(repositoryFilter)}" placeholder="Search by repo or owner"></div><div class="tracklist">${tracklist()}</div><p id="track-empty" role="status" hidden>No matching repositories.</p>`,
     () => `<div class="eyebrow">DEEP CUTS</div><h1>Behind the mix.</h1>${standout ? `<div class="standout"><span>${data.limited ? 'TOP PROJECT IN THIS SCAN' : 'TOP PROJECT'}</span><strong>${clean(standout[0])}</strong><span>${number(standout[1])} commits</span></div>` : ''}<div class="detail-grid"><section><h2>Project languages</h2><p>Primary languages of contributing repositories with available metadata.</p>${languages.length ? languages.map(([name,count]) => `<div class="meter"><span>${clean(name)}</span><i style="--fill:${count / languages[0][1] * 100}%"></i><b>${count}</b></div>`).join('') : '<p>No matching repository languages found.</p>'}</section><section><h2>Commit sizes</h2><p>${sizes ? 'A sample of ' + sizes + ' commits, grouped by lines changed.' : 'Commit sizes are unavailable for this mix.'}</p>${sizes ? data.sizes.map((count,i) => `<div class="meter"><span>${['Under 50','50–249','250+'][i]}</span><i style="--fill:${count / sizes * 100}%"></i><b>${count}</b></div>`).join('') : ''}</section></div>`,
-    () => data.privateMix ? `<div class="eyebrow">PRIVATE SESSION</div><h1>For your ears only.</h1><p>This mix includes private repository activity. View it in this tab, or switch to the public mix to export a cover or tracklist.</p><button type="button" class="outline" data-public-mix>Return to public mix</button>` : `<div class="eyebrow">LINER NOTES</div><h1>Drop your cover.</h1><div class="share-grid"><div class="share-card"><span>PUSHPRINT RECORDS <b>${data.year}</b></span><strong>@${clean(data.username)}</strong><p>${number(data.commits)} commits · ${number(streak)} day streak</p><span>${clean(languages.slice(0,3).map(([name]) => name).join(' / ') || 'PUBLIC GITHUB MIX')}</span></div><div><label for="notes">Add your own liner notes</label><textarea id="notes" maxlength="1200" rows="4" placeholder="What are you proudest of shipping?">${clean(notes[0])}</textarea><div class="share-actions"><button class="primary" id="download">${icon('download')} Cover PNG</button><button class="outline" id="story">Story PNG</button><button class="outline" id="markdown">Notes .md</button><button class="text-button" id="copy">Share recap ${icon('share',13)}</button></div><p><a href="./">Make your own mix</a></p><p id="status" role="status"></p></div></div>${profileExport()}`,
+    () => data.privateMix ? `<div class="vinyl locked" aria-hidden="true">${icon('lock', 30)}</div><div class="eyebrow">PRIVATE SESSION</div><h1>For your ears only.</h1><p>This mix includes private repository activity. View it in this tab, or switch to the public mix to export a cover or tracklist.</p><button type="button" class="outline" data-public-mix>Return to public mix</button>` : `<div class="eyebrow">LINER NOTES</div><h1>Drop your cover.</h1><div class="share-grid"><div class="share-card"><span>PUSHPRINT RECORDS <b>${data.year}</b></span><strong>@${clean(data.username)}</strong><p>${number(data.commits)} commits · ${number(streak)} day streak</p><span>${clean(languages.slice(0,3).map(([name]) => name).join(' / ') || 'PUBLIC GITHUB MIX')}</span></div><div><label for="notes">Add your own liner notes</label><textarea id="notes" maxlength="1200" rows="4" placeholder="What are you proudest of shipping?">${clean(notes[0])}</textarea><div class="share-actions"><button class="primary" id="download">${icon('download')} Cover PNG</button><button class="outline" id="story">Story PNG</button><button class="outline" id="markdown">Notes .md</button><button class="text-button" id="copy">Share recap ${icon('share',13)}</button></div><p><a href="./">Make your own mix</a></p><p id="status" role="status"></p></div></div>${profileExport()}`,
   ];
   app.innerHTML = `<section class="player theme-${step}" aria-label="Recap player">
-    <div class="player-top"><span>${icon('record')} ${clean(subtitle)} · ${data.year}</span><div class="player-tools"><button id="soundtrack" class="soundtrack" type="button">${icon('audio', 17)}</button><a href="./" aria-label="Exit recap">×</a></div></div>
+    <div class="player-top"><span>${icon('record')} ${clean(subtitle.replace('PRIVATE MIX', 'PRIVATE'))} · ${data.year}</span><div class="player-tools"><button id="soundtrack" class="soundtrack" type="button">${icon('audio', 17)}</button><a href="./" aria-label="Exit recap">×</a></div></div>
     <nav class="progress" aria-label="Recap chapters">${chapters.map((title,i) => `<button data-step="${i}" class="${i <= step ? 'played' : ''}" aria-label="${title}" ${i === step ? 'aria-current="step"' : ''}></button>`).join('')}</nav>
     <div class="slide" role="region" aria-label="${chapters[step]}" tabindex="0">${pages[step]()}${coverage}</div>
     <div class="controls"><button class="circle prev" aria-label="Previous track" ${step === 0 ? 'disabled' : ''}>${icon('back')}</button><span>${step + 1} / ${chapters.length} &nbsp;·&nbsp; ${chapters[step]}</span><button class="primary next">${step === 0 ? 'Play mix' : step === chapters.length-1 ? 'Replay' : 'Next track'} ${icon('arrow')}</button></div>
@@ -763,52 +763,99 @@ function download(blob, extension) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// The two pictures people post: a square cover and a 9:16 story. Art on top, the year's figures below.
 async function downloadCover(story) {
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
   canvas.height = story ? 1920 : 1080;
   const context = canvas.getContext('2d');
   const recap = data;
-  const {streak} = summary();
-  context.fillStyle = '#c6b6fb';
-  context.fillRect(0, 0, 1080, canvas.height);
+  const {monthly, streak, active} = summary();
   const image = new Image();
   image.src = coverUrl;
-  try {
-    await image.decode();
-    context.drawImage(image, 500, 100, 540, 540);
-  } catch {
-    context.fillStyle = '#1c1920';
-    context.beginPath();
-    context.arc(780,375,235,0,Math.PI*2);
-    context.fill();
-    context.fillStyle = '#d8f475';
-    context.beginPath();
-    context.arc(780,375,74,0,Math.PI*2);
-    context.fill();
-  }
+  await Promise.all([
+    image.decode().catch(() => {}),
+    document.fonts.load('700 100px Space').catch(() => {}),
+    document.fonts.load('500 30px Plex').catch(() => {}),
+  ]);
   if (recap !== data) return;
-  // The story is the square cover centred in a 9:16 frame, clear of phone app chrome.
-  if (story) {
-    const square = context.getImageData(0, 0, 1080, 1080);
-    context.fillStyle = '#c6b6fb';
-    context.fillRect(0, 0, 1080, 1920);
-    context.putImageData(square, 0, 420);
-    context.translate(0, 420);
+  const ink = '#19171d';
+  const lime = '#ddf681';
+  const lilac = '#c8b7fa';
+  const write = (text, x, y, font, color, width = 950, align = 'left') => {
+    context.font = font;
+    context.fillStyle = color;
+    context.textAlign = align;
+    context.fillText(text, x, y, width);
+  };
+  const title = size => '700 ' + size + 'px Space, sans-serif';
+  const mono = size => '500 ' + size + 'px Plex, monospace';
+  // The artwork's own backdrop, so it has no visible edge.
+  context.fillStyle = '#b896fd';
+  if (image.naturalWidth) {
+    context.drawImage(image, 0, 0, 1, 1, 0, 0, 1, 1);
+    const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+    context.fillStyle = 'rgb(' + r + ',' + g + ',' + b + ')';
   }
-  context.fillStyle = '#1c1920';
-  context.font = 'bold 45px monospace';
-  context.fillText('PUSHPRINT / ' + data.year, 65, 130);
-  context.font = 'bold 108px sans-serif';
-  context.fillText('On record.', 58, 723, 960);
-  context.font = 'bold 59px sans-serif';
-  context.fillText('@' + data.username, 65, 816, 950);
-  context.font = '36px monospace';
-  const highlights = [number(data.commits) + ' commits', ...(data.prs == null ? [] : [number(data.prs) + ' PRs']), streak + ' day streak'];
-  context.fillText(highlights.join(' / '), 65, 923, 950);
-  const languages = Object.entries(data.languages).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  context.fillRect(0, 0, 1080, canvas.height);
+  const art = (x, y, width) => {
+    const height = width * .74;
+    if (image.naturalWidth) {
+      context.drawImage(image, 0, 130, 1000, 740, x, y, width, height);
+      return;
+    }
+    for (const [radius, color] of [[.36, ink], [.11, lime], [.012, ink]]) {
+      context.fillStyle = color;
+      context.beginPath();
+      context.arc(x + width / 2, y + height / 2, width * radius, 0, Math.PI * 2);
+      context.fill();
+    }
+  };
+  const bars = (x, y, width, height) => {
+    const max = Math.max(...monthly, 1);
+    const step = width / 12;
+    monthly.forEach((amount, index) => {
+      const bar = Math.max(6, amount / max * height);
+      context.fillStyle = amount === max ? lime : '#5b5368';
+      context.beginPath();
+      context.roundRect(x + index * step, y + height - bar, step - 10, bar, 6);
+      context.fill();
+      write('JFMAMJJASOND'[index], x + index * step + (step - 10) / 2, y + height + 34, mono(22), '#a9a3b5', step, 'center');
+    });
+  };
   const label = data.demo ? 'SAMPLE MIX' : 'PUBLIC GITHUB MIX';
-  context.fillText([label, ...languages.map(([name]) => name)].join(' / '), 65, 1000, 950);
+  const language = Object.entries(data.languages).sort((a, b) => b[1] - a[1])[0]?.[0];
+  const facts = [[number(streak), 'DAY STREAK'], [number(active), 'ACTIVE DAYS'],
+    data.prs == null ? [language || '—', 'TOP LANGUAGE'] : [number(data.prs), 'PUBLIC PRS']];
+  const panel = top => {
+    context.fillStyle = ink;
+    context.beginPath();
+    context.roundRect(0, top, 1080, canvas.height - top, [48, 48, 0, 0]);
+    context.fill();
+  };
+  write('PUSHPRINT / ' + data.year, 64, story ? 170 : 82, mono(34), ink);
+  write(label, 1016, story ? 170 : 82, mono(26), ink, 400, 'right');
+  if (story) {
+    write('On record.', 56, 340, title(190), ink, 970);
+    art(0, 420, 1080);
+    panel(1215);
+    write('@' + data.username, 64, 1305, title(56), lime);
+    write(number(data.commits), 56, 1480, title(180), '#fff');
+    write(data.limited ? 'COMMITS FOUND' : 'COMMITS', 64, 1530, mono(30), lilac);
+    bars(64, 1565, 962, 130);
+    facts.forEach(([value, name], index) => {
+      write(value, 64 + index * 330, 1825, title(60), '#fff', 300);
+      write(name, 64 + index * 330, 1868, mono(22), lilac, 300);
+    });
+  } else {
+    art(170, 105, 740);
+    panel(668);
+    write('@' + data.username, 64, 748, title(48), lime, 520);
+    write(number(data.commits), 56, 895, title(150), '#fff', 540);
+    write(data.limited ? 'COMMITS FOUND' : 'COMMITS', 64, 940, mono(28), lilac);
+    bars(630, 730, 396, 175);
+    write(facts.map(([value, name]) => value + ' ' + name).join('   ·   '), 64, 1032, mono(25), '#fff', 952);
+  }
   canvas.toBlob(blob => {
     if (blob && recap === data && $('#status')) {
       download(blob, 'png');

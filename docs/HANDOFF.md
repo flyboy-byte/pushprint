@@ -2,18 +2,15 @@
 
 ## Current state
 
-Last deployment verified: 2026-12-03 (2026-12-04 UTC), backend v1.0.1 at `e4e3783`.
+Last deployment verified: 2026-12-04, v1.0.4.
 
-- Repository and production branch are [flyboy-byte/pushprint on `main`](https://github.com/flyboy-byte/pushprint). The [hosted recap](https://pushprint.flyboybyte.com/recap/flyboy-byte) runs on Node. The [static Pages edition](https://flyboy-byte.github.io/pushprint/) is deployed through GitHub Actions. A [sample mix](https://flyboy-byte.github.io/pushprint/?user=sample&demo=1) works without GitHub access.
-- The public site supports username and year lookup, direct public repo and branch scans, a searchable quarterly tracklist, a top-project spotlight, optional original audio, and shareable covers and tracklists. Its [README badge](https://flyboy-byte.github.io/pushprint/badge.svg) is a public entry into the owner's mix.
-- The Pages token connection is deployed. It accepts a fine-grained token for the current tab. Anyone can play a private mix from repos their own token can read.
-- The Node GitHub App flow is implemented and tested with mocked GitHub responses. There is no verified production OAuth callback deployment or real account test. The Pages build can link to a configured Node origin when there is one. See [Account connection and private mixes](../README.md#account-connection-and-private-mixes).
+- Production branch is [flyboy-byte/pushprint `main`](https://github.com/flyboy-byte/pushprint). The [hosted copy](https://pushprint.flyboybyte.com/recap/flyboy-byte) runs the Node server from a release archive (see [DEPLOY.md](DEPLOY.md)). The [Pages edition](https://flyboy-byte.github.io/pushprint/) deploys on every push to `main`.
+- Hosted: GitHub App sign-in open to anyone, private mixes, full public mixes with or without sign-in, `/card` and `/badge` for any account. The sample is a real torvalds 2026 snapshot.
+- Not yet verified with a real account: sign-in, repo installation, private mix, disconnect, a second account. Nor the native share button on a phone.
 
-## Recap fixes awaiting deployment
+## Interface pass (2026-12-04)
 
-- The signed-in viewer's own public cover offers a private mix for the selected year. The Node callback preserves a validated public recap path and year. Private data stays in the active mix and public exports return when switching back.
-- The phone player keeps its progress bar and playback controls in place while longer tracks scroll inside it.
-- Recap covers and profile cards use the same public PR search. A failed or incomplete authenticated lookup can retry with the Node server's configured token or with an anonymous request on Pages. The commit coverage note distinguishes unique SHAs from GitHub profile contributions and reports incomplete repo scans. The remaining signed-in contribution gap from the December screenshots needs a check with the live account before it can be attributed.
+Every screen was reviewed in headless Chrome at 390x780 and 1280x800, with a faked session for signed-in states. The exported cover and story PNGs are drawn in `downloadCover()` in `public/app.js` with the page's own fonts; check them by eye after changing it, as no test covers drawing.
 
 ## Built 2026-12-03
 
@@ -83,7 +80,7 @@ The owner clarified that these are references for improvements to Pushprint. Kee
 
 1. Try a private mix with a real token, and have a second account try it.
 2. Full-year commit data for visitors without a token.
-3. Try the story export, share button and profile count lines in a real browser.
+3. Try the share button on a phone.
 
 ## Backend v1.0.3 (2026-12-04)
 

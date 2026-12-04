@@ -229,3 +229,32 @@ dialog p{line-height:1.5}
 .profile-export p{font-size:13px;margin-bottom:10px}
 .profile-export textarea{display:block;font:500 12px/1.5 var(--mono);margin-bottom:8px}
 .profile-export #profile-status{margin:6px 0 0}
+
+/* Records: loading and the private ending */
+.vinyl{width:150px;height:150px;border-radius:50%;margin:0 auto 24px;display:grid;place-items:center;position:relative;background:radial-gradient(circle,var(--paper) 0 3%,var(--lime) 3.5% 30%,transparent 31%),repeating-radial-gradient(circle,#19171d 0 4px,#332e3b 5px 6px);box-shadow:5px 7px 0 #19171d2e}
+.vinyl.spinning{animation:spin 1.8s linear infinite}
+.vinyl.spinning::after{content:'';position:absolute;inset:0;border-radius:50%;background:conic-gradient(transparent 0 12%,#ffffff38 17%,transparent 23% 62%,#ffffff38 67%,transparent 73%)}
+.vinyl.locked{margin:6px 0 22px;width:128px;height:128px}
+.vinyl.locked svg{position:relative;top:-1px;background:var(--lime);padding:3px;border-radius:50%}
+/* Top project and the share card */
+.standout{flex-direction:column;align-items:flex-start;gap:4px;background:var(--ink);border-color:var(--ink);color:var(--lav);padding:18px;box-shadow:5px 5px 0 #19171d2e}
+.standout strong{color:var(--lime);font-size:clamp(24px,7vw,42px);letter-spacing:-.06em;line-height:1.05}
+.standout span:last-child{color:#fff}
+.share-card{position:relative;overflow:hidden;isolation:isolate}
+.share-card::after{content:'';position:absolute;z-index:-1;width:190px;aspect-ratio:1;border-radius:50%;right:-80px;bottom:-60px;background:radial-gradient(circle,var(--ink) 0 3%,var(--orange) 3.5% 30%,transparent 31%),repeating-radial-gradient(circle,#2a2631 0 4px,#4a4355 5px 6px)}
+.share-actions{display:grid;grid-template-columns:1fr 1fr;max-width:420px}
+.share-actions .text-button{margin:0;min-height:45px;border:1px dashed var(--ink);border-radius:8px}
+/* Tracklist rows read as titles, not a wall of links */
+.project li a{text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.project li a:hover{text-decoration:underline}
+#token-dialog .connect-go{margin:0}
+@media(max-width:650px){
+ .theme-0 .story-cover{order:-1;max-width:100%;width:100%;aspect-ratio:1.5}
+ .theme-0 .story-split{gap:18px}
+ .theme-0 .private-area{margin:16px 0 0}
+}
+@media(max-width:650px) and (min-height:360px){
+ .player.theme-1 .slide{display:flex;flex-direction:column}
+ .theme-1 .bars{flex:1 0 155px;height:auto;max-height:330px}
+ .theme-1 .slide>.stats{margin-top:0}
+}
