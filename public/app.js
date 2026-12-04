@@ -181,8 +181,8 @@ function paintPrivateArea() {
   const area = $('#private-area');
   if (!area || !canPlayPrivate() || (data && !ownPublicMix())) return;
   area.hidden = false;
-  const manage = serverMode && installUrl && !privateLoading && !privateCount
-    ? `<a href="${clean(installUrl)}" target="_blank" rel="noopener noreferrer">Choose repos on GitHub ↗</a>` : '';
+  const manage = serverMode && installUrl && !privateLoading
+    ? `<a href="${clean(installUrl)}" target="_blank" rel="noopener noreferrer">${privateCount ? 'Change which repos' : 'Choose repos on GitHub'} ↗</a>` : '';
   const action = privateCount ? '<button class="outline" type="button" id="play-private">Play my private mix</button>'
     : privateLoading ? '' : '<button class="outline" type="button" id="check-private">Check private access</button>';
   area.innerHTML = `<div><span class="private-tag">${icon('lock', 14)} PRIVATE HISTORY</span>
