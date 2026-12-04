@@ -11,6 +11,10 @@
 
 Public recaps run in the browser in both modes; the Node server only signs in and serves private mixes. Server hardening, profile figures and gap scans, profile card, link preview, story export, native share, year-over-year line and default year. See [the scope](SCOPE.md) for what is left.
 
+## Hosted copy
+
+[pushprint.flyboybyte.com](https://pushprint.flyboybyte.com) runs the Node server (set up 2026-12-03). Public mixes work; sign-in is off until the owner registers the GitHub App and sets its credentials on the server. A push to `main` updates Pages only: the server is redeployed separately. Server details are kept outside this repository. Leave `PUSHPRINT_AUTH_URL` unset until a real sign-in has worked.
+
 ## Product intent and references
 
 Pushprint tells a developer's year through the repos and commits behind it. The player moves from **Cover** to **Peak Volume**, **Tracklist**, **Deep Cuts**, and **Liner Notes**. The visual direction is a music recap with original vinyl artwork, short slides, and an optional beat. The private mix is for the site owner. Public username lookup and fork setup stay simple.

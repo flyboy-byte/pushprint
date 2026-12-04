@@ -1,6 +1,6 @@
 # Scope: profile widget, yearly check, share to friends
 
-Status: 2026-12-03. The owner said to build it all out. Nothing deployed or pushed; nothing on the VPS changed. Build progress is at the end.
+Status: 2026-12-03. The owner said to build it all out. Pushed and deployed to Pages and the subdomain the same day. Build progress is at the end.
 
 ## Intended use (from the owner)
 
@@ -142,4 +142,4 @@ Not done:
 - Story PNG, share button, contribution figures in the UI and `anyone` mode have not been tried in a real browser or with a real sign-in.
 - The since/until date question for direct scans is unverified.
 - Per-user link previews.
-- Subdomain service: in progress. GitHub App registration and a real sign-in: need the owner.
+- Subdomain is live with sign-in off. GitHub App registration and a real sign-in: need the owner.
