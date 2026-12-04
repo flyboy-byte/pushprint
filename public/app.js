@@ -1,15 +1,19 @@
-import { recap } from './github-recap.js';
+import { parseSources, recap } from './github-recap.js';
 
 const serverMode = document.querySelector('meta[name="pushprint-mode"]')?.content === 'server';
 const coverUrl = new URL('./cover.webp', import.meta.url).href;
 const publicCache = new Map();
 
-async function publicGitHub(path) {
+async function publicGitHub(path, token) {
   const response = await fetch('https://api.github.com' + path, {
-    headers: {Accept: 'application/vnd.github+json'},
+    headers: {Accept: 'application/vnd.github+json', ...(token ? {Authorization: 'Bearer ' + token} : {})},
+    credentials: 'omit',
+    redirect: 'error',
     signal: AbortSignal.timeout(12000),
   });
   if (response.ok) return response.json();
+  if (response.status === 401) throw new Error('GitHub rejected the token. Check that it is valid and has not expired.');
+  if (response.status === 409) throw Object.assign(new Error('That GitHub repository is empty.'), {status: 409});
   if (response.status === 404) throw Object.assign(new Error('That GitHub profile could not be found.'), {status: 404});
   if ([403, 429].includes(response.status)) {
     throw Object.assign(new Error('GitHub is limiting public lookups. Try again later or play the sample mix.'), {status: response.status});
@@ -21,7 +25,7 @@ const $ = selector => document.querySelector(selector);
 const app = $('#app');
 const yearNow = new Date().getUTCFullYear();
 const number = value => new Intl.NumberFormat('en').format(value);
-const date = (value, long = false) => new Date(value).toLocaleDateString('en-US', {
+const date = (value, long = false) => new Date(value.slice(0, 10)).toLocaleDateString('en-US', {
   month: long ? 'long' : 'short', day: 'numeric', timeZone: 'UTC',
 });
 const clean = value => String(value ?? '').replace(/[&<>"']/g, character => ({
@@ -52,6 +56,9 @@ let notes = [];
 let ticket = 0;
 let lastYear = yearNow;
 let lastName = '';
+let lastSources = '';
+let browserToken = null;
+let connectAttempt = 0;
 const chapters = ['Cover', 'Peak volume', 'Tracklist', 'Deep cuts', 'Liner notes'];
 const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const quarterLabels = ['Jan – Mar', 'Apr – Jun', 'Jul – Sep', 'Oct – Dec'];
@@ -104,6 +111,12 @@ function home(error = '') {
           <label for="username">GitHub username</label>
           <div class="form-row"><div class="input-wrap"><span aria-hidden="true">@</span><input id="username" placeholder="octocat" value="${clean(lastName || viewer?.login)}" required maxlength="39" autocomplete="off" spellcheck="false"></div>
           <select id="year" aria-label="Recap year">${choices}</select></div>
+          <details class="extra-sources" ${lastSources ? 'open' : ''}>
+            <summary>Include specific repos or branches</summary>
+            <label for="sources">Extra public sources</label>
+            <textarea id="sources" rows="3" maxlength="1900" placeholder="owner/repo&#10;owner/another-repo@feature-branch">${clean(lastSources)}</textarea>
+            <small>One source per line, up to six. Use owner/repo@branch for work outside the default branch.</small>
+          </details>
           <button class="primary" type="submit">${icon('play')} Play my recap ${icon('arrow')}</button>
           <p id="error" class="error" role="alert">${clean(error)}</p>
         </form>
@@ -128,16 +141,22 @@ function home(error = '') {
       $('#error').textContent = 'Enter a valid GitHub username.';
       return;
     }
-    navigate(lastName, lastYear);
+    lastSources = $('#sources').value.trim();
+    try { parseSources(lastSources); } catch (error) {
+      $('#error').textContent = error.message;
+      return;
+    }
+    navigate(lastName, lastYear, false, lastSources);
   };
   $('#year').onchange = event => { lastYear = Number(event.target.value); };
   $('#hero-demo').onclick = $('#album-play').onclick = sample;
 }
 
-function navigate(username, year, demoMode = false) {
+function navigate(username, year, demoMode = false, sources = '') {
+  const options = {year, ...(demoMode ? {demo: '1'} : {}), ...(sources ? {sources} : {})};
   const path = serverMode
-    ? (username ? '/recap/' + encodeURIComponent(username) + '?' + new URLSearchParams({year, ...(demoMode ? {demo: '1'} : {})}) : '/')
-    : (username ? '?' + new URLSearchParams({user: username, year, ...(demoMode ? {demo: '1'} : {})}) : location.pathname);
+    ? (username ? '/recap/' + encodeURIComponent(username) + '?' + new URLSearchParams(options) : '/')
+    : (username ? '?' + new URLSearchParams({user: username, ...options}) : location.pathname);
   history[username ? 'pushState' : 'replaceState']({}, '', path);
   route();
 }
@@ -146,17 +165,20 @@ function sample() {
   navigate('sample', lastYear, true);
 }
 
-async function loadRecap(username, year) {
+async function loadRecap(username, year, rawSources) {
+  const sources = parseSources(rawSources);
   if (serverMode) {
-    const response = await fetch('/api/recap?' + new URLSearchParams({username, year}));
+    const response = await fetch('/api/recap?' + new URLSearchParams({username, year, sources: rawSources}));
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error);
     return payload;
   }
-  const key = username.toLowerCase() + ':' + year;
+  const key = JSON.stringify([username.toLowerCase(), year, sources, viewer?.login]);
+  const token = browserToken;
   const cached = publicCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.data;
-  const data = await recap(publicGitHub, username, year);
+  const data = await recap(publicGitHub, username, year, token, sources);
+  if (token !== browserToken) return data;
   if (publicCache.size >= 20) publicCache.delete(publicCache.keys().next().value);
   publicCache.set(key, {data, expires: Date.now() + 300000});
   return data;
@@ -179,6 +201,7 @@ async function route() {
     data = demo(lastYear);
   } else {
     lastName = username;
+    lastSources = params.get('sources') || '';
     if (!/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(username)) {
       navigate();
       home('Enter a valid GitHub username.');
@@ -186,7 +209,7 @@ async function route() {
     }
     app.innerHTML = '<section class="state" role="status"><span class="spinner">' + icon('record',45) + '</span><h1>Pressing your record…</h1><p>Finding public activity for @' + clean(lastName) + '.</p><a href="./">Back to home</a></section>';
     try {
-      const payload = await loadRecap(username, lastYear);
+      const payload = await loadRecap(username, lastYear, lastSources);
       if (id !== ticket) return;
       data = payload;
     } catch (error) {
@@ -248,16 +271,19 @@ function render() {
   const languages = Object.entries(data.languages).sort((a,b) => b[1] - a[1]);
   const sizes = data.sizes.reduce((sum, count) => sum + count, 0);
   const subtitle = data.demo ? 'SAMPLE MIX' : '@' + data.username;
-  const coverage = data.limited
-    ? `<p class="data-note">Loaded ${number(data.scannedMatches)} of ${number(data.searchMatches)} GitHub search matches. The recap counts each loaded commit once, even when it appears in multiple repos.</p>`
-    : '';
+  const coverage = !data.demo && (step === 2 || data.limited) ? `<aside class="data-note" aria-label="Commit coverage">
+    <p>${data.searchUnavailable ? 'GitHub search was unavailable. The recap uses the selected repositories and branches.' :
+      'Loaded ' + number(data.scannedMatches) + ' of ' + number(data.searchMatches) + ' GitHub search matches. Search covers indexed public default branches.'}
+      ${data.added ? 'Direct scans added ' + number(data.added) + ' unique commits.' : ''} Each commit hash counts once.</p>
+    ${step === 2 && data.sources?.length ? '<ul>' + data.sources.map(source => '<li>' + clean(source.source) + ' · ' + ({complete:'Scanned', partial:'Partial scan', unavailable:'Unavailable'}[source.state]) + (source.state === 'unavailable' ? '' : ' · ' + number(source.commitCount) + ' commits found') + '</li>').join('') + '</ul>' : ''}
+  </aside>` : '';
   const pages = [
     () => `<div class="story-split"><div><div class="eyebrow">${data.year} MIXTAPE · ${clean(subtitle)}</div><h1>Your year<br>on record.</h1><p>A mix for ${clean(data.name)}, pressed from public GitHub activity.</p>${stats([[data.commits,data.limited ? 'Commits found' : 'Commits'],[data.prs,'PRs opened'],[data.reviews ?? active,data.reviews == null ? 'Active days' : 'Reviews']])}</div>${cover('story-cover')}</div>`,
-    () => `<div class="eyebrow">PEAK VOLUME</div><h1>${max ? new Date(Date.UTC(2025,loudest,1)).toLocaleString('en',{month:'long',timeZone:'UTC'}) + ' was loud.' : 'A quiet year.'}</h1><p>${max ? number(max) + (data.limited ? ' commits found in the busiest month of this sample.' : ' indexed commits in your busiest month.') : 'No public commits surfaced for this year.'}</p>
+    () => `<div class="eyebrow">PEAK VOLUME</div><h1>${max ? new Date(Date.UTC(2025,loudest,1)).toLocaleString('en',{month:'long',timeZone:'UTC'}) + ' was loud.' : 'A quiet year.'}</h1><p>${max ? number(max) + (data.limited ? ' commits found in the busiest month of this sample.' : ' commits in your busiest month.') : 'No public commits surfaced for this year.'}</p>
       <div class="bars" aria-label="Monthly commits">${monthly.map((amount,i) => `<div title="${months[i]}: ${amount} commits"><span class="bar ${max && amount === max ? 'peak' : ''}" style="--height:${max ? amount / max * 100 : 0}%"></span><span>${months[i]}</span></div>`).join('')}</div>
       ${stats([[active,'Active days'],[streak,'Longest streak (days)'],[peak?.[1] ?? 0,peak ? 'Commits on ' + date(peak[0]) : 'Peak day']])}`,
     () => `<div class="eyebrow">QUARTERLY TRACKLIST</div><h1>What you shipped.</h1><p>${data.demo ? 'Open a repository to see its dated commits.' : number(data.repositoryCount) + ' public repositories found. Open any repository to see its dated commits.'}</p><div class="tracklist">${tracklist()}</div>`,
-    () => `<div class="eyebrow">DEEP CUTS</div><h1>Behind the mix.</h1><div class="detail-grid"><section><h2>Project languages</h2><p>Primary languages of matching owned public repositories.</p>${languages.length ? languages.map(([name,count]) => `<div class="meter"><span>${clean(name)}</span><i style="--fill:${count / languages[0][1] * 100}%"></i><b>${count}</b></div>`).join('') : '<p>No matching repository languages found.</p>'}</section><section><h2>Commit sizes</h2><p>${sizes ? 'A sample of ' + sizes + ' commits, grouped by lines changed.' : 'Commit sizes are unavailable for this mix.'}</p>${sizes ? data.sizes.map((count,i) => `<div class="meter"><span>${['Under 50','50–249','250+'][i]}</span><i style="--fill:${count / sizes * 100}%"></i><b>${count}</b></div>`).join('') : ''}</section></div>`,
+    () => `<div class="eyebrow">DEEP CUTS</div><h1>Behind the mix.</h1><div class="detail-grid"><section><h2>Project languages</h2><p>Primary languages of contributing repositories with available metadata.</p>${languages.length ? languages.map(([name,count]) => `<div class="meter"><span>${clean(name)}</span><i style="--fill:${count / languages[0][1] * 100}%"></i><b>${count}</b></div>`).join('') : '<p>No matching repository languages found.</p>'}</section><section><h2>Commit sizes</h2><p>${sizes ? 'A sample of ' + sizes + ' commits, grouped by lines changed.' : 'Commit sizes are unavailable for this mix.'}</p>${sizes ? data.sizes.map((count,i) => `<div class="meter"><span>${['Under 50','50–249','250+'][i]}</span><i style="--fill:${count / sizes * 100}%"></i><b>${count}</b></div>`).join('') : ''}</section></div>`,
     () => `<div class="eyebrow">LINER NOTES</div><h1>Drop your cover.</h1><div class="share-grid"><div class="share-card"><span>PUSHPRINT RECORDS <b>${data.year}</b></span><strong>@${clean(data.username)}</strong><p>${number(data.commits)} commits · ${number(streak)} day streak</p><span>${clean(languages.slice(0,3).map(([name]) => name).join(' / ') || 'PUBLIC GITHUB MIX')}</span></div><div><label for="notes">Add your own liner notes</label><textarea id="notes" maxlength="1200" rows="4" placeholder="What are you proudest of shipping?">${clean(notes[0])}</textarea><div class="share-actions"><button class="primary" id="download">${icon('download')} Cover PNG</button><button class="outline" id="markdown">Notes .md</button><button class="text-button" id="copy">Copy recap link ${icon('external',13)}</button></div><p id="status" role="status"></p></div></div>`,
   ];
   app.innerHTML = `<section class="player theme-${step}" aria-label="Recap player">
@@ -382,21 +408,73 @@ app.addEventListener('touchend', event => {
   touch = null;
 }, {passive:true});
 $('#header-demo').onclick = sample;
+function updateConnection(prefill = false) {
+  $('#connect').textContent = viewer ? 'Disconnect @' + viewer.login : 'Connect GitHub';
+  if (viewer && $('#username') && (prefill || !$('#username').value)) {
+    lastName = viewer.login;
+    $('#username').value = viewer.login;
+  }
+}
+
 $('#connect').onclick = async () => {
-  if (viewer) {
+  if (!serverMode) {
+    if (browserToken) {
+      browserToken = null;
+      viewer = null;
+      publicCache.clear();
+      updateConnection();
+      if (new URLSearchParams(location.search).has('user')) route();
+    } else $('#token-dialog').showModal();
+  } else if (viewer) {
     const response = await fetch('/auth/logout', {method:'POST'});
     if (response.ok) location.assign('/');
   } else if (configured) location.assign('/auth/login');
   else $('#connection').showModal();
 };
+
+$('#token-dialog').addEventListener('close', () => {
+  connectAttempt++;
+  $('#github-token').value = '';
+  $('#token-error').textContent = '';
+  $('#token-form button').disabled = false;
+});
+$('#token-form').onsubmit = async event => {
+  event.preventDefault();
+  const token = $('#github-token').value.trim();
+  $('#github-token').value = '';
+  if (!/^github_pat_[a-z\d_]+$/i.test(token)) {
+    $('#token-error').textContent = 'Enter a GitHub fine-grained token.';
+    return;
+  }
+  const attempt = ++connectAttempt;
+  const button = $('#token-form button');
+  button.disabled = true;
+  $('#token-error').textContent = '';
+  try {
+    const account = await publicGitHub('/user', token);
+    if (attempt !== connectAttempt || !$('#token-dialog').open) return;
+    browserToken = token;
+    viewer = {login: account.login};
+    publicCache.clear();
+    updateConnection(true);
+    $('#token-dialog').close();
+    if (new URLSearchParams(location.search).has('user')) route();
+  } catch (error) {
+    if (attempt === connectAttempt && $('#token-dialog').open) $('#token-error').textContent = error.message;
+  } finally {
+    if (attempt === connectAttempt) button.disabled = false;
+  }
+};
 window.addEventListener('popstate', route);
 route();
-if (!serverMode) $('#connect').hidden = true;
 if (serverMode) fetch('/api/session').then(response => response.json()).then(session => {
   viewer = session.user;
   configured = session.configured;
-  if (viewer) {
-    $('#connect').textContent = 'Sign out @' + viewer.login;
-    if ($('#username') && !$('#username').value) $('#username').value = viewer.login;
-  }
+  updateConnection();
 }).catch(() => {});
+document.addEventListener('click', event => {
+  const homeLink = event.target.closest('a[href="./"]');
+  if (!homeLink || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  navigate();
+});

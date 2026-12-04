@@ -158,3 +158,11 @@ dialog p{line-height:1.5}
 .project summary span{flex-shrink:0;font-size:12px}
 
 [hidden]{display:none!important}
+.extra-sources{margin-top:10px;font-size:13px}
+.extra-sources summary{cursor:pointer;font-weight:700}
+.extra-sources label{margin-top:10px}
+.extra-sources small{display:block;color:var(--muted);line-height:1.45}
+#github-token{border:1px solid var(--line);border-radius:8px;background:white;padding:0 10px;margin-bottom:8px}
+#token-form .primary{margin-top:8px}
+.data-note p{margin-bottom:4px}
+.data-note ul{padding-left:17px;margin:5px 0 0}

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { recap } from './public/github-recap.js';
+import { parseSources, recap } from './public/github-recap.js';
 
 const currentYear = new Date().getUTCFullYear();
 const cache = new Map();
@@ -29,6 +29,7 @@ async function github(path, token = process.env.GITHUB_TOKEN, options = {}) {
   const response = await fetch('https://api.github.com' + path, { headers, signal: AbortSignal.timeout(12000), ...options });
   if (!response.ok) {
     const messages = {
+      409: 'That GitHub repository is empty.',
       404: 'That GitHub profile could not be found.',
       403: 'GitHub is limiting requests. Try again in a few minutes or explore the sample recap.',
       429: 'GitHub is limiting requests. Try again in a few minutes or explore the sample recap.',
@@ -94,12 +95,15 @@ createServer(async (request, response) => {
       response.writeHead(400).end(JSON.stringify({error: 'Enter a valid GitHub username and year.'}));
       return;
     }
-    const key = username.toLowerCase() + ':' + year + ':' + (viewer ? sessionKey : 'public');
+    const rawSources = url.searchParams.get('sources') || '';
+    let key;
     try {
+      const sources = parseSources(rawSources);
+      key = JSON.stringify([username.toLowerCase(), year, viewer ? sessionKey : 'public', sources]);
       let entry = cache.get(key);
       if (!entry || entry.expires < Date.now()) {
         if (cache.size >= 100) cache.delete(cache.keys().next().value);
-        entry = {expires: Date.now() + 300000, data: recap(github, username, year, viewer?.token)};
+        entry = {expires: Date.now() + 300000, data: recap(github, username, year, viewer?.token || process.env.GITHUB_TOKEN, sources)};
         cache.set(key, entry);
       }
       response.end(JSON.stringify(await entry.data));

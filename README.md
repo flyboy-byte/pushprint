@@ -27,3 +27,13 @@ Run `npm run check` for syntax checks.
 GitHub Actions runs the Node checks, builds the static site to `dist/`, and deploys it from `main`. In the repository's **Settings → Pages**, set **Source** to **GitHub Actions**. You can also run the Pages workflow manually from the Actions tab.
 
 The Pages build fetches public activity directly from GitHub, so unauthenticated API limits apply. GitHub sign-in and server-side tokens require hosting the Node server separately. The sample mix and exports work on Pages.
+
+### Connect on Pages
+
+Choose **Connect GitHub** and enter a short-lived [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new). Choose **Public repositories** and leave additional permissions off. Pushprint checks your identity with GitHub and keeps the token in page memory. Reloading the tab or choosing **Disconnect** clears it. The token goes directly to the GitHub API over HTTPS and is excluded from recap links and exports.
+
+This is a personal-token connection for Pages. The hosted Node version supports the GitHub OAuth redirect flow.
+
+### Fill gaps in a recap
+
+GitHub search covers indexed commits on public default branches. Use **Include specific repos or branches** to directly scan up to six public sources. Enter `owner/repo` for its default branch or `owner/repo@branch` for a different ref. Pushprint looks for commits by the selected GitHub author, merges both sources by commit hash, and lists partial or unavailable scans in the tracklist. Very busy repositories and GitHub request limits can still leave gaps. Direct scans use GitHub's dated commit history for each selected ref.

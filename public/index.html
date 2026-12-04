@@ -17,5 +17,17 @@
   <main id="app" class="shell"></main>
   <footer class="site-footer"><div class="shell footer-inner"><span>© Pushprint</span><span>Built from public GitHub activity.</span></div></footer>
   <dialog id="connection"><form method="dialog"><button class="close" aria-label="Close">×</button></form><h2>Connect GitHub</h2><p>The preview needs a GitHub OAuth app before it can connect your account. You can generate a mix from any public username in the meantime.</p><form method="dialog"><button class="primary">Got it</button></form></dialog>
+  <dialog id="token-dialog">
+    <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+    <h2>Connect GitHub</h2>
+    <p>Use a short-lived fine-grained token with public read access. Pushprint sends it directly to GitHub and keeps it only in this tab until you reload or disconnect.</p>
+    <p><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a fine-grained token on GitHub ↗</a></p>
+    <form id="token-form" autocomplete="off">
+      <label for="github-token">Fine-grained token</label>
+      <input id="github-token" type="password" required autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+      <p class="error" id="token-error" role="alert"></p>
+      <button class="primary" type="submit">Connect this tab</button>
+    </form>
+  </dialog>
 </body>
 </html>

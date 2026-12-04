@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseSources, recap} from '../public/github-recap.js';
+
+const repository = {full_name: 'owner/project', private: false, fork: false, default_branch: 'main', language: 'Rust'};
+const row = (sha, date = '2026-01-01T23:30:00-08:00') => ({
+  sha, repository, commit: {author: {date}, message: sha},
+});
+
+test('direct branch history fills search gaps without double-counting commits or reading private repos', async () => {
+  const requests = [];
+  const api = async (path, token) => {
+    assert.equal(token, 'test-token');
+    requests.push(path);
+    if (path === '/users/alex') return {login: 'alex'};
+    if (path.startsWith('/search/commits?')) return {total_count: 1, items: [row('shared')]};
+    if (path.startsWith('/search/issues?')) return {total_count: 0};
+    if (path.startsWith('/users/alex/repos?')) return [];
+    if (path === '/repos/owner/project') return repository;
+    if (path === '/repos/owner/private') return {private: true};
+    if (path.startsWith('/repos/owner/project/commits?')) {
+      const url = new URL(path, 'https://api.github.com');
+      assert.equal(url.searchParams.get('sha'), 'feature/nested');
+      assert.equal(url.searchParams.get('author'), 'alex');
+      return [row('shared'), row('branch-only'), row('older', '2025-12-30T22:00:00Z')];
+    }
+    return {stats: {total: 10}};
+  };
+  const sources = parseSources('owner/project@feature/nested\nowner/private');
+  const result = await recap(api, 'alex', 2026, 'test-token', sources);
+  assert.equal(result.commits, 2);
+  assert.equal(result.added, 1);
+  assert.equal(result.scannedMatches, 1);
+  assert.deepEqual(result.days, {'2026-01-01': 2});
+  assert.deepEqual(result.languages, {Rust: 1});
+  assert.deepEqual(result.sources.map(source => [source.state, source.commitCount]), [['complete', 2], ['unavailable', 0]]);
+  assert.equal(requests.some(path => path.startsWith('/repos/owner/private/commits')), false);
+});
+
+test('a direct scan can still build a recap when the search quota runs out', async () => {
+  const api = async path => {
+    if (path === '/users/alex') return {login: 'alex'};
+    if (path.startsWith('/search/commits?')) throw Object.assign(new Error('Limited'), {status: 403});
+    if (path.startsWith('/search/issues?')) return {total_count: 0};
+    if (path.startsWith('/users/alex/repos?')) return [];
+    if (path === '/repos/owner/project') return repository;
+    if (path.startsWith('/repos/owner/project/commits?')) return [row('branch-only')];
+    return {};
+  };
+  const result = await recap(api, 'alex', 2026, undefined, parseSources('owner/project'));
+  assert.equal(result.commits, 1);
+  assert.equal(result.searchUnavailable, true);
+  assert.equal(result.limited, true);
+});
+
+test('repository inputs deduplicate and reject paths outside GitHub repos', () => {
+  assert.deepEqual(parseSources('Owner/project@main, owner/project@main'), [{name: 'owner/project', ref: 'main'}]);
+  assert.throws(() => parseSources('https://github.com/owner/project'), /owner\/repo/);
+  assert.throws(() => parseSources('owner/..'), /owner\/repo/);
+  assert.throws(() => parseSources(Array.from({length: 7}, (_, i) => 'owner/repo' + i).join(',')), /six/);
+});
