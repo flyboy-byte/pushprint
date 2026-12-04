@@ -55,6 +55,8 @@ Open [localhost:3000](http://localhost:3000). Run `npm run build:pages` to build
 <details>
 <summary>See connection options and setup</summary>
 
+After connecting, open your recap and choose **Play my private mix** on the cover to include authorized private repositories for that year. **Return to public mix** brings back the shareable version and its exports.
+
 On the Pages-only build, **Connect GitHub** accepts a [short-lived fine-grained token](https://github.com/settings/personal-access-tokens/new). Anyone can include selected private repos of their own with **Contents: Read**. The token goes from the browser to GitHub only, with no server in between, and stays in the tab until reload or disconnect. That permission can read code in the selected repos; Pushprint uses it for commit history and line counts. Private mixes have no share links, exports, or saved notes.
 
 **Use one-click GitHub sign-in** by running the Node server and creating a [GitHub App](https://github.com/settings/apps/new). Give it **Contents: Read-only**, disable webhooks, set its callback to the server’s `/auth/callback` and its Setup URL to the server’s `/` with **Redirect on update** on. Choose **Only on this account** for an owner-only server, or **Any account** with `PUSHPRINT_PRIVATE=anyone` so each visitor can mix their own repos. Do not generate a private key: Pushprint never uses one.

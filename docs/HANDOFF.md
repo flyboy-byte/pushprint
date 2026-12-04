@@ -9,6 +9,12 @@ Last deployment verified: 2026-12-03 (2026-12-04 UTC), backend v1.0.1 at `e4e378
 - The Pages token connection is deployed. It accepts a fine-grained token for the current tab. Anyone can play a private mix from repos their own token can read.
 - The Node GitHub App flow is implemented and tested with mocked GitHub responses. There is no verified production OAuth callback deployment or real account test. The Pages build can link to a configured Node origin when there is one. See [Account connection and private mixes](../README.md#account-connection-and-private-mixes).
 
+## Recap fixes awaiting deployment
+
+- The signed-in viewer's own public cover offers a private mix for the selected year. The Node callback preserves a validated public recap path and year. Private data stays in the active mix and public exports return when switching back.
+- The phone player keeps its progress bar and playback controls in place while longer tracks scroll inside it.
+- Recap covers and profile cards use the same public PR search. A failed or incomplete authenticated lookup can retry with the Node server's configured token or with an anonymous request on Pages. The commit coverage note distinguishes unique SHAs from GitHub profile contributions and reports incomplete repo scans. The remaining signed-in contribution gap from the December screenshots needs a check with the live account before it can be attributed.
+
 ## Built 2026-12-03
 
 Public recaps can run in the browser in both modes. Node also offers a server-built public mix when GitHub credentials and request limits permit it. Server hardening, profile figures and gap scans, profile card, link preview, story export, native share, year-over-year line and default year. See [the scope](SCOPE.md) for what is left.

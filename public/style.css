@@ -178,11 +178,29 @@ dialog p{line-height:1.5}
 .header-actions button{white-space:nowrap}
 @media(max-width:650px){
  .player{overflow:clip}
- .controls{position:sticky;bottom:0;background:inherit}
  .theme-0 .slide{min-height:0;padding-top:16px;padding-bottom:18px}
  .theme-0 .story-cover{max-width:min(235px,100%);aspect-ratio:1.5}
  .theme-0 .story-split{gap:12px}
  .theme-0 .data-note{margin:11px 0 0}
+ .player-top>span{min-width:0;overflow-wrap:anywhere}
+ .player-top>span svg{flex-shrink:0}
+ #token-dialog{padding:18px;max-height:calc(100dvh - 32px);overflow-y:auto}
+ #token-dialog p{font-size:14px}
+}
+@media(max-width:650px) and (min-height:360px){
+ body:has(.player){min-height:100dvh}
+ body:has(.player) .site-footer{display:none}
+ .player{
+  display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;
+  height:calc(100dvh - 89px - env(safe-area-inset-bottom,0px));
+  margin:12px 4px 14px 0;
+ }
+ .player .slide{min-height:0;overflow-y:auto;overscroll-behavior-y:contain}
+ .player .slide:focus-visible{outline-offset:-3px}
+ .controls{display:grid;grid-template-columns:36px minmax(0,1fr) 120px;gap:8px}
+ .controls>span{text-align:center}
+ .controls .next{font-size:14px;gap:6px}
+ .theme-0 .private-area{margin:0 0 16px}
 }
 .repo-filter{margin:0 0 12px}
 .repo-filter input{padding:0 12px;max-width:360px;height:40px;border:1px solid #19171d75;border-radius:8px;background:#fff8}

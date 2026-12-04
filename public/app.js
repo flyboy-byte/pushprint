@@ -131,6 +131,8 @@ let serverPrivate = false;
 let installUrl = null;
 let privateStatus = '';
 let privateLoading = false;
+let openedFromPublic = false;
+let privateMessage = '';
 
 // On Pages anyone may mix what their own token can read. The Node server decides for itself.
 function canPlayPrivate() {
@@ -138,13 +140,13 @@ function canPlayPrivate() {
 }
 
 async function findPrivateRepos() {
-  if (!canPlayPrivate()) return;
+  if (!canPlayPrivate() || privateLoading) return;
   const token = browserToken;
   privateLoading = true;
   privateStatus = '';
   privateRepos = [];
   privateCount = 0;
-  if ($('#private-area')) paintPrivateArea();
+  paintPrivateArea();
   try {
     if (serverMode) {
       const {count} = await privateApi();
@@ -158,7 +160,7 @@ async function findPrivateRepos() {
     }
     privateStatus = privateCount
       ? 'Includes your ' + privateCount + ' most recently pushed accessible private ' + (privateCount === 1 ? 'repo.' : 'repos.')
-      : serverMode ? 'Install the Pushprint GitHub App on the private repositories you want in your mix, then reload.'
+      : serverMode ? 'Install the Pushprint GitHub App on the private repositories you want in your mix, then check access.'
         : 'No private repositories are available to this token. On GitHub, select your repositories and grant Contents read access.';
   } catch (error) {
     if (token !== browserToken) return;
@@ -170,16 +172,32 @@ async function findPrivateRepos() {
   }
 }
 
+function ownPublicMix() {
+  return !!(data && !data.demo && !data.privateMix && viewer &&
+    data.username.toLowerCase() === viewer.login.toLowerCase());
+}
+
 function paintPrivateArea() {
   const area = $('#private-area');
-  if (!area || !canPlayPrivate()) return;
+  if (!area || !canPlayPrivate() || (data && !ownPublicMix())) return;
   area.hidden = false;
   const manage = serverMode && installUrl && !privateLoading
     ? `<a href="${clean(installUrl)}" target="_blank" rel="noopener noreferrer">${privateCount ? 'Change which repos' : 'Choose repos on GitHub'} ↗</a>` : '';
-  area.innerHTML = `<div><span class="private-tag">${icon('lock', 14)} YOUR SESSION</span>
-    <p role="status">${privateLoading ? 'Checking which repos GitHub lets you read…' : clean(privateStatus)} ${manage}</p></div>
-    ${privateCount ? '<button class="outline" type="button" id="play-private">Play my private mix</button>' : ''}`;
+  const action = privateCount ? '<button class="outline" type="button" id="play-private">Play my private mix</button>'
+    : privateLoading ? '' : '<button class="outline" type="button" id="check-private">Check private access</button>';
+  area.innerHTML = `<div><span class="private-tag">${icon('lock', 14)} PRIVATE HISTORY</span>
+    <p role="status">${privateLoading ? 'Checking which repos GitHub lets you read…' : clean(privateMessage || privateStatus || 'Check access to include your private work.')} ${manage}</p></div>
+    ${action}`;
   if ($('#play-private')) $('#play-private').onclick = playPrivate;
+  if ($('#check-private')) $('#check-private').onclick = () => {
+    privateMessage = '';
+    findPrivateRepos();
+  };
+}
+
+function returnToPublic() {
+  if (openedFromPublic) return route();
+  navigate(data.username, data.year);
 }
 
 async function privateApi(year) {
@@ -191,10 +209,11 @@ async function privateApi(year) {
 }
 
 async function playPrivate() {
-  if (!canPlayPrivate() || privateLoading || !privateCount) return;
+  if (!canPlayPrivate() || privateLoading || !privateCount || (data && !ownPublicMix())) return;
   const token = browserToken;
-  const year = Number($('#year').value);
+  const year = data?.year ?? Number($('#year').value);
   const username = viewer.login;
+  openedFromPublic = !!data;
   const id = ++ticket;
   const sources = privateRepos;
   stopScan();
@@ -204,17 +223,26 @@ async function playPrivate() {
   data = null;
   step = 0;
   app.innerHTML = '<section class="state" role="status"><span class="spinner">' + icon('record',45) +
-    '</span><h1>Pressing your private mix…</h1><p>Reading the repositories GitHub authorized for this tab.</p><a href="./">Back to home</a></section>';
+    '</span><h1>Pressing your private mix…</h1><p>Reading the repositories GitHub authorized for this tab.</p><button id="cancel-private" class="text-button">Cancel</button></section>';
+  $('#cancel-private').onclick = route;
   try {
     const result = serverMode ? await privateApi(year)
-      : await recap((path, auth, init) => publicGitHub(path, auth, undefined, init), username, year, token, sources);
-    if (result.count === 0) throw new Error('No private repositories are available to your GitHub connection.');
+      : await recap((path, auth, init) => publicGitHub(path, auth, undefined, init), username, year, token, sources, {
+        publicPullsFallback,
+      });
     if (id !== ticket || token !== browserToken) return;
+    if (result.count === 0) {
+      privateCount = 0;
+      throw new Error('No private repositories are available. Check your GitHub access again.');
+    }
     data = {...result, privateMix: true};
     notes = [];
     render();
+    $('.slide').focus({preventScroll:true});
   } catch (error) {
-    if (id === ticket && token === browserToken) home(error.message || 'Could not load the private mix.');
+    if (id !== ticket || token !== browserToken) return;
+    privateMessage = error.message || 'Could not load the private mix.';
+    route();
   }
 }
 const chapters = ['Cover', 'Peak volume', 'Tracklist', 'Deep cuts', 'Liner notes'];
@@ -389,7 +417,7 @@ async function continueScan() {
       },
     });
     const updated = await recap(github, previous.username, previous.year, token, parseSources(lastSources), {
-      deep: true, signal,
+      deep: true, signal, publicPullsFallback: token ? publicPullsFallback : undefined,
     });
     if (signal.aborted || data !== previous || token !== browserToken) return;
     if (updated.scannedMatches >= previous.scannedMatches) {
@@ -415,6 +443,8 @@ function stopScan() {
   continuation = undefined;
 }
 
+const publicPullsFallback = (path, signal) => publicGitHub(path, null, signal);
+
 async function loadRecap(username, year, rawSources) {
   const sources = parseSources(rawSources);
   // On the server, ask for a full mix first. If it cannot build one, do the search-only pass here.
@@ -433,7 +463,9 @@ async function loadRecap(username, year, rawSources) {
   }
   const lookup = {pages: new Map(), retryAt: 0, expires: Date.now() + 300000};
   activeLookup = lookup;
-  const data = await recap(githubForLookup(lookup), username, year, token, sources);
+  const data = await recap(githubForLookup(lookup), username, year, token, sources, {
+    publicPullsFallback: token ? publicPullsFallback : undefined,
+  });
   if (token !== browserToken) return data;
   for (const [cacheKey, entry] of publicCache) {
     if (entry.expires < Date.now()) publicCache.delete(cacheKey);
@@ -612,31 +644,39 @@ function render() {
   const sizes = data.sizes.reduce((sum, count) => sum + count, 0);
   const standout = step === 3 ? standoutProject() : null;
   const subtitle = data.demo ? 'SAMPLE MIX' + (data.username && data.username !== 'alexrivera' ? ' · @' + data.username : '') : data.privateMix ? 'PRIVATE MIX · @' + data.username : '@' + data.username;
+  const incompleteScans = data.sources?.filter(source => source.state !== 'complete').length || 0;
+  const mixAccess = ownPublicMix() ? '<aside id="private-area" class="private-area" hidden></aside>'
+    : data.privateMix ? '<button type="button" class="outline" data-public-mix>Return to public mix</button>' : '';
   const coverage = !data.demo && (step === 2 || data.limited || scanFeedback) ? `<aside class="data-note" aria-label="Commit coverage">
-    <p>${data.counted ? 'Listed ' + number(data.commits) + ' of the ' + number(data.counted.commits) + ' commits GitHub counts for ' + data.year + ', read repo by repo. Any left out may sit under another email or outside a default branch.'
+    <p>${data.privateMix ? 'Found ' + number(data.commits) + ' unique commits across public and authorized private repositories.'
+      : data.counted ? 'Found ' + number(data.commits) + ' unique public commits for ' + data.year + '. GitHub’s profile reports ' + number(data.counted.commits) + ' commit contributions. The sources and counting rules can differ.'
       : data.searchUnavailable ? 'GitHub search was unavailable. The recap uses the selected repositories and branches.'
       : 'Loaded ' + number(data.scannedMatches) + ' of ' + number(data.searchMatches) + ' GitHub search matches. Search covers indexed public default branches.' + (data.added ? ' Direct scans added ' + number(data.added) + ' unique commits.' : '') + (serverMode && !viewer && configured ? ' Connect GitHub for the full count.' : '')}
       Each commit hash counts once.</p>
+    ${incompleteScans ? '<p>' + number(incompleteScans) + ' repository scans were incomplete or unavailable. See scan status in What you shipped.</p>' : ''}
     ${!data.privateMix && activeLookup && (data.scannedMatches < data.searchMatches || continuation)
       ? '<button type="button" id="continue-scan" class="text-button">' + (continuation ? 'Stop scan' : 'Continue scan') + '</button>' : ''}
     ${scanFeedback ? '<p id="scan-feedback" role="status">' + clean(scanFeedback) + '</p>' : ''}
     ${step === 2 && data.sources?.length ? '<ul>' + data.sources.map(source => '<li>' + clean(source.source) + ' · ' + ({complete:'Scanned', partial:'Partial scan', unavailable:'Unavailable'}[source.state]) + (source.state === 'unavailable' ? '' : ' · ' + number(source.commitCount) + ' commits found') + '</li>').join('') + '</ul>' : ''}
   </aside>` : '';
   const pages = [
-    () => `<div class="story-split"><div><div class="eyebrow">${data.year} MIXTAPE · ${clean(subtitle)}</div><h1>Your year<br>on record.</h1><p>A mix for ${clean(data.name)}, pressed from ${data.privateMix ? 'public activity and your authorized private repositories' : 'public GitHub activity'}.</p>${stats([[data.commits,data.limited ? 'Commits found' : 'Commits'],[data.prs,'PRs opened'],[data.reviews ?? active,data.reviews == null ? 'Active days' : 'Reviews']])}${data.counted?.previousTotal != null ? '<p>' + number(data.counted.total) + ' contributions on GitHub in ' + data.year + ', ' + number(data.counted.previousTotal) + ' in ' + (data.year - 1) + (data.year === yearNow ? ' (this year is not over)' : '') + '.</p>' : ''}</div>${cover('story-cover')}</div>`,
-    () => `<div class="eyebrow">PEAK VOLUME</div><h1>${max ? new Date(Date.UTC(2025,loudest,1)).toLocaleString('en',{month:'long',timeZone:'UTC'}) + ' was loud.' : 'A quiet year.'}</h1><p>${max ? number(max) + (data.limited ? ' commits found in the busiest month of this sample.' : ' commits in your busiest month.') : 'No public commits surfaced for this year.'}</p>
+    () => `<div class="story-split"><div><div class="eyebrow">${data.year} MIXTAPE · ${clean(subtitle)}</div><h1>Your year<br>on record.</h1><p>A mix for ${clean(data.name)}, pressed from ${data.privateMix ? 'public activity and your authorized private repositories' : 'public GitHub activity'}.</p>${mixAccess}${stats([[data.commits,data.limited ? 'Commits found' : 'Commits'],[data.prs,'Public PRs opened'],[data.reviews ?? active,data.reviews == null ? 'Active days' : 'Reviews']])}${data.counted?.previousTotal != null ? '<p>' + number(data.counted.total) + ' contributions on GitHub in ' + data.year + ', ' + number(data.counted.previousTotal) + ' in ' + (data.year - 1) + (data.year === yearNow ? ' (this year is not over)' : '') + '.</p>' : ''}</div>${cover('story-cover')}</div>`,
+    () => `<div class="eyebrow">PEAK VOLUME</div><h1>${max ? new Date(Date.UTC(2025,loudest,1)).toLocaleString('en',{month:'long',timeZone:'UTC'}) + ' was loud.' : 'A quiet year.'}</h1><p>${max ? number(max) + (data.limited ? ' commits found in the busiest month of this scan.' : ' commits in your busiest month.') : 'No commits surfaced for this year.'}</p>
       <div class="bars" aria-label="Monthly commits">${monthly.map((amount,i) => `<div title="${months[i]}: ${amount} commits"><span class="bar ${max && amount === max ? 'peak' : ''}" style="--height:${max ? amount / max * 100 : 0}%"></span><span>${months[i]}</span></div>`).join('')}</div>
       ${stats([[active,'Active days'],[streak,'Longest streak (days)'],[peak?.[1] ?? 0,peak ? 'Commits on ' + date(peak[0]) : 'Peak day']])}`,
     () => `<div class="eyebrow">QUARTERLY TRACKLIST</div><h1>What you shipped.</h1><p>${data.demo ? 'Open a repository to see its dated commits.' : number(data.repositoryCount) + (data.privateMix ? ' repositories found. Open any repository' : ' public repositories found. Open any repository') + ' to see its dated commits.'}</p><div class="repo-filter"><label for="repo-filter">Find a repository</label><input type="search" id="repo-filter" value="${clean(repositoryFilter)}" placeholder="Search by repo or owner"></div><div class="tracklist">${tracklist()}</div><p id="track-empty" role="status" hidden>No matching repositories.</p>`,
     () => `<div class="eyebrow">DEEP CUTS</div><h1>Behind the mix.</h1>${standout ? `<div class="standout"><span>${data.limited ? 'TOP PROJECT IN THIS SCAN' : 'TOP PROJECT'}</span><strong>${clean(standout[0])}</strong><span>${number(standout[1])} commits</span></div>` : ''}<div class="detail-grid"><section><h2>Project languages</h2><p>Primary languages of contributing repositories with available metadata.</p>${languages.length ? languages.map(([name,count]) => `<div class="meter"><span>${clean(name)}</span><i style="--fill:${count / languages[0][1] * 100}%"></i><b>${count}</b></div>`).join('') : '<p>No matching repository languages found.</p>'}</section><section><h2>Commit sizes</h2><p>${sizes ? 'A sample of ' + sizes + ' commits, grouped by lines changed.' : 'Commit sizes are unavailable for this mix.'}</p>${sizes ? data.sizes.map((count,i) => `<div class="meter"><span>${['Under 50','50–249','250+'][i]}</span><i style="--fill:${count / sizes * 100}%"></i><b>${count}</b></div>`).join('') : ''}</section></div>`,
-    () => data.privateMix ? `<div class="eyebrow">PRIVATE SESSION</div><h1>For your ears only.</h1><p>This mix includes private repository activity. View it in this tab, or go back and play the public mix to export a cover or tracklist.</p><a class="outline" href="./">Back to public recaps</a>` : `<div class="eyebrow">LINER NOTES</div><h1>Drop your cover.</h1><div class="share-grid"><div class="share-card"><span>PUSHPRINT RECORDS <b>${data.year}</b></span><strong>@${clean(data.username)}</strong><p>${number(data.commits)} commits · ${number(streak)} day streak</p><span>${clean(languages.slice(0,3).map(([name]) => name).join(' / ') || 'PUBLIC GITHUB MIX')}</span></div><div><label for="notes">Add your own liner notes</label><textarea id="notes" maxlength="1200" rows="4" placeholder="What are you proudest of shipping?">${clean(notes[0])}</textarea><div class="share-actions"><button class="primary" id="download">${icon('download')} Cover PNG</button><button class="outline" id="story">Story PNG</button><button class="outline" id="markdown">Notes .md</button><button class="text-button" id="copy">Share recap ${icon('share',13)}</button></div><p><a href="./">Make your own mix</a></p><p id="status" role="status"></p></div></div>${profileExport()}`,
+    () => data.privateMix ? `<div class="eyebrow">PRIVATE SESSION</div><h1>For your ears only.</h1><p>This mix includes private repository activity. View it in this tab, or switch to the public mix to export a cover or tracklist.</p><button type="button" class="outline" data-public-mix>Return to public mix</button>` : `<div class="eyebrow">LINER NOTES</div><h1>Drop your cover.</h1><div class="share-grid"><div class="share-card"><span>PUSHPRINT RECORDS <b>${data.year}</b></span><strong>@${clean(data.username)}</strong><p>${number(data.commits)} commits · ${number(streak)} day streak</p><span>${clean(languages.slice(0,3).map(([name]) => name).join(' / ') || 'PUBLIC GITHUB MIX')}</span></div><div><label for="notes">Add your own liner notes</label><textarea id="notes" maxlength="1200" rows="4" placeholder="What are you proudest of shipping?">${clean(notes[0])}</textarea><div class="share-actions"><button class="primary" id="download">${icon('download')} Cover PNG</button><button class="outline" id="story">Story PNG</button><button class="outline" id="markdown">Notes .md</button><button class="text-button" id="copy">Share recap ${icon('share',13)}</button></div><p><a href="./">Make your own mix</a></p><p id="status" role="status"></p></div></div>${profileExport()}`,
   ];
   app.innerHTML = `<section class="player theme-${step}" aria-label="Recap player">
     <div class="player-top"><span>${icon('record')} ${clean(subtitle)} · ${data.year}</span><div class="player-tools"><button id="soundtrack" class="soundtrack" type="button">${icon('audio', 17)}</button><a href="./" aria-label="Exit recap">×</a></div></div>
     <nav class="progress" aria-label="Recap chapters">${chapters.map((title,i) => `<button data-step="${i}" class="${i <= step ? 'played' : ''}" aria-label="${title}" ${i === step ? 'aria-current="step"' : ''}></button>`).join('')}</nav>
-    <div class="slide">${pages[step]()}${coverage}</div>
+    <div class="slide" role="region" aria-label="${chapters[step]}" tabindex="0">${pages[step]()}${coverage}</div>
     <div class="controls"><button class="circle prev" aria-label="Previous track" ${step === 0 ? 'disabled' : ''}>${icon('back')}</button><span>${step + 1} / ${chapters.length} &nbsp;·&nbsp; ${chapters[step]}</span><button class="primary next">${step === 0 ? 'Play mix' : step === chapters.length-1 ? 'Replay' : 'Next track'} ${icon('arrow')}</button></div>
   </section>`;
+  paintPrivateArea();
+  const publicMix = $('[data-public-mix]');
+  if (publicMix) publicMix.onclick = returnToPublic;
   updateSoundButton();
   $('#soundtrack').onclick = toggleSound;
   if ($('#continue-scan')) $('#continue-scan').onclick = () => {
@@ -780,7 +820,9 @@ function move(next) {
   if (!data || next < 0 || next >= chapters.length || next === step) return;
   step = next;
   render();
-  $('.player').scrollIntoView({block:'nearest'});
+  if (!matchMedia('(max-width:650px) and (min-height:360px)').matches) {
+    $('.player').scrollIntoView({block:'nearest'});
+  }
   $('[aria-current="step"]').focus({preventScroll:true});
 }
 document.addEventListener('keydown', event => {
@@ -819,6 +861,7 @@ $('#connect').onclick = async () => {
       privateRepos = [];
       privateCount = 0;
       privateStatus = '';
+      privateMessage = '';
       privateLoading = false;
       publicCache.clear();
       updateConnection();
@@ -832,6 +875,11 @@ $('#connect').onclick = async () => {
   } else {
     $('#connection-on').hidden = !configured;
     $('#connection-off').hidden = configured;
+    const login = new URL('/auth/login', location.origin);
+    if (data && !data.demo && !data.privateMix) {
+      login.searchParams.set('returnTo', '/recap/' + encodeURIComponent(data.username) + '?year=' + data.year);
+    }
+    $('.connect-go').href = login.href;
     $('#connection').showModal();
   }
 };
@@ -862,8 +910,8 @@ $('#token-form').onsubmit = async event => {
     publicCache.clear();
     updateConnection(true);
     $('#token-dialog').close();
+    if (new URLSearchParams(location.search).has('user')) await route();
     if (canPlayPrivate()) findPrivateRepos();
-    if (new URLSearchParams(location.search).has('user')) route();
   } catch (error) {
     if (attempt === connectAttempt && $('#token-dialog').open) $('#token-error').textContent = error.message;
   } finally {
@@ -878,9 +926,9 @@ window.addEventListener('popstate', route);
   installUrl = typeof session.installUrl === 'string' && session.installUrl.startsWith('https://github.com/apps/') ? session.installUrl : null;
   serverPrivate = session.privateAvailable === true;
   updateConnection();
-}).catch(() => {}) : Promise.resolve()).finally(() => {
-  route();
-  if (serverPrivate) findPrivateRepos();
+}).catch(() => {}) : Promise.resolve()).finally(async () => {
+  await route();
+  if (serverPrivate && (!data || ownPublicMix())) findPrivateRepos();
 });
 document.addEventListener('click', event => {
   const homeLink = event.target.closest('a[href="./"]');

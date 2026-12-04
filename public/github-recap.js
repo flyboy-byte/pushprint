@@ -161,20 +161,41 @@ async function scanSource(github, source, login, year, token, maxPagesWithToken 
   return status;
 }
 
+function isPublicRepository(repo) {
+  return repo.private !== true && (!repo.visibility || repo.visibility === 'public');
+}
+
+export async function publicPullRequestCount(github, login, year, token, options = {}) {
+  const query = 'author:' + login + ' is:public is:pr created:' + year + '-01-01..' + year + '-12-31';
+  const read = async (api, auth) => {
+    try {
+      const result = await search(api, 'issues', query, 1, 1, auth);
+      return !result.incomplete_results && Number.isSafeInteger(result.total_count) && result.total_count >= 0
+        ? result.total_count : null;
+    } catch {
+      return null;
+    }
+  };
+  const count = await read(github, token);
+  if (count !== null || !options.publicPullsFallback || options.signal?.aborted) return count;
+  return read(path => options.publicPullsFallback(path, options.signal));
+}
+
 export async function recap(github, username, year, token, sources = [], options = {}) {
   const user = await github('/users/' + username, token);
   const range = year + '-01-01..' + year + '-12-31';
   const query = 'author:' + user.login + ' author-date:' + range + ' is:public';
   let searchError;
-  const [first, pulls, repos] = await Promise.all([
+  const [first, prs, repos] = await Promise.all([
     search(github, 'commits', query, 1, 100, token).catch(error => {
       searchError = error;
       return {items: [], total_count: 0, incomplete_results: true};
     }),
-    search(github, 'issues', 'author:' + user.login + ' is:pr is:public created:' + range, 1, 1, token).catch(() => null),
+    publicPullRequestCount(github, user.login, year, token, options),
     github('/users/' + user.login + '/repos?sort=pushed&per_page=100', token).catch(() => []),
   ]);
-  const {commits, limited} = await collectCommits(github, user.login, year, first, token, options);
+  const {commits: matches, limited} = await collectCommits(github, user.login, year, first, token, options);
+  const commits = matches.filter(item => isPublicRepository(item.repository));
   options.signal?.throwIfAborted();
   // GitHub's figures guide which repos to read. A private mix also lists private sources,
   // so it reads the same repos but shows no public comparison.
@@ -269,7 +290,7 @@ export async function recap(github, username, year, token, sources = [], options
   });
   return {
     tracks, username: user.login, name: user.name || user.login, avatar: user.avatar_url, year,
-    commits: unique.size, searchMatches: first.total_count, prs: pulls?.total_count ?? null, reviews: counted?.reviews ?? null,
+    commits: unique.size, searchMatches: first.total_count, prs, reviews: counted?.reviews ?? null,
     counted: counted && {commits: counted.commits, total: counted.total, issues: counted.issues, previousTotal: previous?.total ?? null},
     days, languages, sizes, scannedMatches: indexedMatches, repositoryCount: repoNames.size,
     added, searchUnavailable: !!searchError, sources: scans.map(scan => ({

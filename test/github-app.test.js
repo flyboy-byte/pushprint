@@ -48,6 +48,10 @@ globalThis.fetch = async (input, options) => {
   if (url.pathname === '/users/flyboy-byte/repos') return Response.json([]);
   if (url.pathname.startsWith('/search/')) {
     const query = url.searchParams.get('q') || '';
+    if (url.pathname === '/search/issues' && query.includes('author:flyboy-byte')) {
+      if (token === owner) return new Response(null, {status:403});
+      if (token === 'Bearer server-token' && query.includes(' is:public is:pr ')) return Response.json({total_count:459});
+    }
     if (query.includes('author:alex')) {
       if (!query.includes(' is:public ')) throw new Error('Widget must use public search');
       return Response.json({total_count: url.pathname === '/search/commits' ? 96 : 7});
@@ -86,12 +90,23 @@ async function start(t, port, env = {}) {
   return (path, options = {}) => fetch(base + path, {redirect: 'manual', ...options});
 }
 
-async function attempt(request, code) {
-  const login = await request('/auth/login');
+async function attempt(request, code, returnTo) {
+  const query = returnTo ? '?' + new URLSearchParams({returnTo}) : '';
+  const login = await request('/auth/login' + query);
   const state = new URL(login.headers.get('location')).searchParams;
   return request('/auth/callback?' + new URLSearchParams({state: state.get('state'), code: code + '.' + state.get('code_challenge')}),
     {headers: {Cookie: login.headers.get('set-cookie').split(';')[0]}});
 }
+
+test('sign-in returns to the requested public year and rejects outside destinations', async t => {
+  const request = await start(t, 31925);
+  const recap = '/recap/flyboy-byte?year=2025';
+  assert.equal((await attempt(request, 'owner', recap)).headers.get('location'), recap);
+  for (const invalid of ['//example.com/recap/flyboy-byte?year=2025',
+    'https://example.com/recap/flyboy-byte?year=2025', recap + '&private=1', '/recap/flyboy-byte?year=9999']) {
+    assert.equal((await attempt(request, 'owner', invalid)).headers.get('location'), '/?connected=1');
+  }
+});
 
 test('a malformed request target does not stop the server', async t => {
   await start(t, 31918);
@@ -236,4 +251,14 @@ test('without signing in, a full mix uses the server token and is shared', async
   assert.equal(mix.counted, null);
   assert.equal(mix.reviews, null);
   assert.equal((await request('/api/mix?username=flyboy-byte&year=2026')).status, 200);
+});
+
+test('a signed-in public mix can use server public PR counts when the user lookup fails', async t => {
+  const request = await start(t, 31926, {GITHUB_TOKEN: 'server-token'});
+  const login = await attempt(request, 'owner');
+  const response = await request('/api/mix?username=flyboy-byte&year=2026', {
+    headers: {Cookie: login.headers.getSetCookie()[0].split(';')[0]},
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).prs, 459);
 });
