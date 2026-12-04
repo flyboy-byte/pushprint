@@ -17,7 +17,7 @@ Decided by the owner 2026-12-03 (supersedes a same-day plan to move the subdomai
 
 ## Counting (2026-12-03)
 
-Signed in on the server, `/api/mix` builds the mix with the visitor's own token: GitHub's contribution count, then every public repo GitHub counts read directly (up to 100 repos, 5,000 commits each). Measured: flyboy-byte 2026 listed 2,553 of 2,714 GitHub-counted commits in 18 s, up from 618 anonymously. Anonymous visitors still get the search-capped pass. The sample mix is a real snapshot in `public/sample.json` (torvalds 2026: 3,705 of 3,720), refreshed with `GITHUB_TOKEN=… npm run sample`.
+Signed in on the server, `/api/mix` builds the mix with the visitor's own token: GitHub's contribution count, then every public repo GitHub counts read directly (up to 100 repos, 5,000 commits each). Measured: flyboy-byte 2026 listed 2,553 of 2,714 GitHub-counted commits in 18 s, up from 618 anonymously. Visitors who are not signed in get the same full build from the server's public-only `GITHUB_TOKEN`, shared and cached for six hours, at most 40 new builds an hour and 3 at once; without the token or over the cap they get the search-only pass in the browser. Measured without signing in: flyboy-byte 2,554 of 2,715 (16 s); sindresorhus 4,113 of 5,210 (28 s; GitHub lists per-repo counts for 100 repos at most). Private mixes read the same public repos plus up to 50 private ones. The sample mix is a real snapshot in `public/sample.json` (torvalds 2026: 3,705 of 3,720), refreshed with `GITHUB_TOKEN=… npm run sample`.
 
 ## Product intent and references
 
@@ -56,7 +56,7 @@ The owner clarified that these are references for improvements to Pushprint. Kee
 
 ### Connection modes and privacy
 
-**Pages-only.** The browser calls the GitHub API directly. A fine-grained token stays in tab memory and clears on reload or disconnect. Any connected account can mix up to 12 recently pushed private repos accessible to the selected token. The app does not add that data to the public URL, exports, or local notes.
+**Pages-only.** The browser calls the GitHub API directly. A fine-grained token stays in tab memory and clears on reload or disconnect. Any connected account can mix up to 50 recently pushed private repos accessible to the selected token. The app does not add that data to the public URL, exports, or local notes.
 
 **Node with a GitHub App.** `/auth/login` creates a short-lived state and PKCE verifier. The callback checks state, then submits the code and PKCE verifier to GitHub from the server and verifies the returned identity. The browser gets an opaque session cookie. Sessions are kept in process memory and expire within eight hours or when the server restarts. `/api/private` requires the configured owner and an App session. The server rechecks accessible installations and repos before scanning, and returns private responses with `Cache-Control: no-store`. The legacy OAuth App settings only sign a visitor in.
 

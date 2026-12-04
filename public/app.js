@@ -4,7 +4,7 @@ const serverMode = document.querySelector('meta[name="pushprint-mode"]')?.conten
 const coverUrl = new URL('./cover.webp', import.meta.url).href;
 const publicCache = new Map();
 const hostedAuth = document.querySelector('meta[name="pushprint-auth"]')?.content;
-const PRIVATE_REPO_LIMIT = 12;
+const PRIVATE_REPO_LIMIT = 50;
 const beatUrl = new URL('./beat.mp3', import.meta.url).href;
 let beat;
 let soundOn = false;
@@ -417,12 +417,12 @@ function stopScan() {
 
 async function loadRecap(username, year, rawSources) {
   const sources = parseSources(rawSources);
-  // Signed in on the server: build it there with the visitor's own token, complete instead of search-capped.
-  if (serverMode && viewer) {
+  // On the server, ask for a full mix first. If it cannot build one, do the search-only pass here.
+  if (serverMode) {
     const response = await fetch('/api/mix?' + new URLSearchParams({username, year, sources: rawSources}), {cache: 'no-store'});
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || 'Could not load this mix.');
-    return payload;
+    const payload = await response.json().catch(() => ({fallback: true}));
+    if (response.ok) return payload;
+    if (!payload.fallback) throw new Error(payload.error || 'Could not load this mix.');
   }
   const key = JSON.stringify([username.toLowerCase(), year, sources, viewer?.login]);
   const token = browserToken;
@@ -484,7 +484,7 @@ async function route() {
       home('Enter a valid GitHub username.');
       return;
     }
-    app.innerHTML = '<section class="state" role="status"><span class="spinner">' + icon('record',45) + '</span><h1>Pressing your record…</h1><p>' + (serverMode && viewer ? 'Reading every repo GitHub counts for @' + clean(lastName) + '. This can take a minute.' : 'Finding public activity for @' + clean(lastName) + '.') + '</p><a href="./">Back to home</a></section>';
+    app.innerHTML = '<section class="state" role="status"><span class="spinner">' + icon('record',45) + '</span><h1>Pressing your record…</h1><p>' + (serverMode ? 'Reading every repo GitHub counts for @' + clean(lastName) + '. A big year can take a minute.' : 'Finding public activity for @' + clean(lastName) + '.') + '</p><a href="./">Back to home</a></section>';
     try {
       const payload = await loadRecap(username, lastYear, lastSources);
       if (id !== ticket) return;

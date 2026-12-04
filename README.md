@@ -65,7 +65,7 @@ On the Pages-only build, **Connect GitHub** accepts a [short-lived fine-grained 
 | `GITHUB_TOKEN` | Optional read-only token for `/card/<login>.svg` and `/badge/<login>.svg`. Needs no repository access. Without it those show a placeholder. |
 | `HOST`, `PORT` | Listen address. Defaults to `127.0.0.1:3000`; put a TLS proxy in front for public use. |
 
-Run `npm start` with those server variables. Pushprint checks the signed-in account and gets private history from repos that the user and the installation can both read. A mix includes up to 12 of those repos, ordered by most recent push.
+Run `npm start` with those server variables. Pushprint checks the signed-in account and gets private history from repos that the user and the installation can both read. A mix includes up to 50 of those repos, ordered by most recent push.
 
 For a public deployment, set the repository **Actions variable** `PUSHPRINT_AUTH_URL` to the Node server’s HTTPS origin. Rebuild Pages and its **Connect GitHub** button will open the same Pushprint interface with GitHub App sign-in. Keep the client secret with Node. Use a loopback callback for local use when you don’t have a public backend.
 

@@ -196,11 +196,21 @@ test('without a server token, cards fall back and cache briefly', async t => {
 
 test('a full mix needs a session and uses the visitor\'s own token', async t => {
   const request = await start(t, 31923, {PUSHPRINT_PRIVATE: 'anyone'});
-  assert.equal((await request('/api/mix?username=flyboy-byte&year=2026')).status, 401);
+  const anonymous = await request('/api/mix?username=flyboy-byte&year=2026');
+  assert.equal(anonymous.status, 503);
+  assert.equal((await anonymous.json()).fallback, true);
   const owner = {headers: {Cookie: (await attempt(request, 'owner')).headers.getSetCookie()[0].split(';')[0]}};
   assert.equal((await request('/api/mix?username=not%20valid&year=2026', owner)).status, 400);
   const mix = await request('/api/mix?username=flyboy-byte&year=2026', owner);
   assert.equal(mix.status, 200);
   assert.equal(mix.headers.get('cache-control'), 'no-store');
   assert.equal((await mix.json()).username, 'flyboy-byte');
+});
+
+test('without signing in, a full mix uses the server token and is shared', async t => {
+  const request = await start(t, 31924, {GITHUB_TOKEN: 'server-token'});
+  const first = await request('/api/mix?username=flyboy-byte&year=2026');
+  assert.equal(first.status, 200);
+  assert.equal((await first.json()).username, 'flyboy-byte');
+  assert.equal((await request('/api/mix?username=flyboy-byte&year=2026')).status, 200);
 });

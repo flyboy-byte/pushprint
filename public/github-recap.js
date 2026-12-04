@@ -4,7 +4,9 @@ function search(github, kind, query, page = 1, size = 100, token) {
 
 const searchPageSize = 100;
 const searchResultLimit = 1000;
-const gapLimit = 10;
+// With a token every repo GitHub counts is read in full, up to these limits.
+const gapLimit = 100;
+const pagesWithToken = 50;
 
 async function collectCommits(github, login, year, first, token, {deep = false, signal} = {}) {
   const commits = [...first.items];
@@ -133,7 +135,7 @@ export function parseSources(input) {
   return [...sources.values()];
 }
 
-async function scanSource(github, source, login, year, token, maxPagesWithToken = 20) {
+async function scanSource(github, source, login, year, token, maxPagesWithToken = pagesWithToken) {
   const status = {source: source.name + (source.ref ? '@' + source.ref : ''), state: 'complete', commits: []};
   try {
     const repo = await github('/repos/' + source.name, token);
@@ -174,9 +176,11 @@ export async function recap(github, username, year, token, sources = [], options
   ]);
   const {commits, limited} = await collectCommits(github, user.login, year, first, token, options);
   options.signal?.throwIfAborted();
-  // A private mix lists private sources too, so a public profile figure would not compare.
+  // GitHub's figures guide which repos to read. A private mix also lists private sources,
+  // so it reads the same repos but shows no public comparison.
   const privateMix = sources.some(source => source.private);
-  const counted = privateMix ? null : await contributions(github, user.login, year, token);
+  const figures = await contributions(github, user.login, year, token);
+  const counted = privateMix ? null : figures;
   const previous = counted && year > 2008 ? await contributions(github, user.login, year - 1, token) : null;
   // Where GitHub counts more commits in a repo than search returned, read that repo's history directly.
   const found = new Map();
@@ -186,13 +190,13 @@ export async function recap(github, username, year, token, sources = [], options
     found.set(name, (found.get(name) || 0) + 1);
   }
   const named = new Set(sources.filter(source => !source.ref).map(source => source.name.toLowerCase()));
-  const gaps = (counted?.repositories || [])
+  const gaps = (figures?.repositories || [])
     .filter(repo => !named.has(repo.name.toLowerCase()) && repo.count > (found.get(repo.name.toLowerCase()) || 0))
     .sort((a, b) => b.count - (found.get(b.name.toLowerCase()) || 0) - (a.count - (found.get(a.name.toLowerCase()) || 0)))
     .slice(0, options.gapLimit ?? gapLimit);
   const targets = [...sources, ...gaps.map(repo => ({name: repo.name}))];
   const scans = [];
-  const parallel = options.parallel ?? 2;
+  const parallel = options.parallel ?? (token ? 4 : 2);
   for (let index = 0; index < targets.length; index += parallel) {
     options.signal?.throwIfAborted();
     const batch = targets.slice(index, index + parallel);

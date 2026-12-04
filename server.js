@@ -21,7 +21,7 @@ const oauthSecret = appId ? appSecret : process.env.GITHUB_CLIENT_SECRET;
 const oauthReady = Boolean(oauthId && oauthSecret && (!appId || callback));
 const owner = (process.env.PUSHPRINT_OWNER || 'flyboy-byte').toLowerCase();
 const sessionMaxAge = 8 * 3600;
-const privateLimit = 12;
+const privateLimit = 50;
 // 'owner' keeps private mixes to PUSHPRINT_OWNER. 'anyone' lets each GitHub App user play only their own.
 const openToAll = process.env.PUSHPRINT_PRIVATE === 'anyone';
 const host = process.env.HOST || '127.0.0.1';
@@ -38,8 +38,11 @@ const installUrl = appSlug ? 'https://github.com/apps/' + appSlug + '/installati
 const usernamePattern = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i;
 // Card figures are public data read with the server's token: cached, and GitHub lookups capped per minute.
 const figureCache = new Map();
-// Signed-in mixes, built with the visitor's own token. Keyed by session, so nobody sees another's cache.
+// Full mixes. Signed-in entries are keyed by session, so nobody sees another's cache.
 const mixCache = new Map();
+const maxMixes = 100;
+const publicBuildsPerHour = 40;
+let publicBuilds = {start: 0, used: 0, running: 0};
 const maxFigures = 2000;
 const lookupsPerMinute = 60;
 let lookupWindow = {start: 0, used: 0};
@@ -224,35 +227,52 @@ async function handle(request, response) {
     response.writeHead(204, {'Set-Cookie': cookie(sessionCookie, '', 0)}).end();
     return;
   }
-  // A public mix built with the signed-in visitor's own GitHub token: GitHub's totals plus direct repo
-  // history, which is not capped like search. It spends the visitor's quota, not the server's.
+  // A full public mix: GitHub's totals plus direct repo history, which is not capped like search.
+  // Signed in, it uses the visitor's own token and quota, cached per session. Otherwise it uses the
+  // server's public-only token, cached and shared for six hours, with new builds capped. When it
+  // cannot build, it answers {fallback: true} and the browser does the search-only pass itself.
   if (url.pathname === '/api/mix') {
     response.setHeader('Content-Type', 'application/json; charset=utf-8');
     response.setHeader('Cache-Control', 'no-store');
-    if (!viewer) {
-      response.writeHead(401).end(JSON.stringify({error: 'Sign in to build a full mix.'}));
-      return;
-    }
+    const fallback = message => response.writeHead(503).end(JSON.stringify({fallback: true, error: message}));
     const username = url.searchParams.get('username') || '';
     const year = Number(url.searchParams.get('year'));
     if (!usernamePattern.test(username) || !Number.isInteger(year) || year < 2008 || year > currentYear) {
       response.writeHead(400).end(JSON.stringify({error: 'Enter a valid GitHub username and year.'}));
       return;
     }
+    const token = viewer ? viewer.token : process.env.GITHUB_TOKEN;
+    if (!token) {
+      fallback('Full mixes need a server token.');
+      return;
+    }
     try {
       const sources = parseSources((url.searchParams.get('sources') || '').slice(0, 1900));
-      const key = JSON.stringify([sessionKey, username.toLowerCase(), year, sources]);
+      const key = JSON.stringify([viewer ? sessionKey : 'public', username.toLowerCase(), year, sources]);
       cleanup(mixCache);
       let entry = mixCache.get(key);
       if (!entry) {
-        if (mixCache.size >= 50) mixCache.delete(mixCache.keys().next().value);
-        entry = {expires: Date.now() + 600000, data: recap(github, username, year, viewer.token, sources, {deep: true, gapLimit: 100, parallel: 4, maxPages: 50})};
+        if (!viewer) {
+          if (Date.now() - publicBuilds.start > 3600000) publicBuilds = {start: Date.now(), used: 0};
+          if (publicBuilds.used >= publicBuildsPerHour || publicBuilds.running >= 3) {
+            fallback('Pushprint is busy. Showing a quick search instead.');
+            return;
+          }
+          publicBuilds.used++;
+        }
+        if (mixCache.size >= maxMixes) mixCache.delete(mixCache.keys().next().value);
+        if (!viewer) publicBuilds.running = (publicBuilds.running || 0) + 1;
+        const data = recap(github, username, year, token, sources, {deep: true});
+        entry = {expires: Date.now() + (viewer ? 600000 : 6 * 3600000), data};
         mixCache.set(key, entry);
-        entry.data.catch(() => mixCache.delete(key));
+        data.catch(() => mixCache.delete(key)).finally(() => { if (!viewer) publicBuilds.running--; });
       }
-      const result = await entry.data;
-      response.end(JSON.stringify(result));
+      response.end(JSON.stringify(await entry.data));
     } catch (error) {
+      if (!viewer && [403, 429].includes(error.status)) {
+        fallback('GitHub is limiting Pushprint. Showing a quick search instead.');
+        return;
+      }
       response.writeHead(error.status || 502).end(JSON.stringify({error: error.status ? error.message : 'GitHub could not load this mix. Try again shortly.'}));
     }
     return;
@@ -282,7 +302,7 @@ async function handle(request, response) {
       if (request.method === 'GET' || !sources.length) {
         response.end(JSON.stringify({count: sources.length}));
       } else {
-        const result = await recap(github, viewer.user.login, year, viewer.token, sources);
+        const result = await recap(github, viewer.user.login, year, viewer.token, sources, {deep: true});
         if (sessions.get(sessionKey) !== viewer || viewer.expires <= Date.now()) {
           response.writeHead(401).end(JSON.stringify({error: 'Your GitHub connection has expired. Sign in again.'}));
           return;
