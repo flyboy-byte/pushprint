@@ -271,3 +271,6 @@ dialog p{line-height:1.5}
 .bside-note{font-size:13px;margin:12px 0 0}
 .theme-b #status{margin:6px 0 0}
 .card-ink .bside-actions .primary{background:var(--lime);color:var(--ink);border-color:var(--lime)}.card-ink .bside-actions .outline{color:#fff;border-color:#fff}
+.bside-actions .all{grid-column:1/-1}
+.card-ink .bside-actions .all{color:#fff;border-color:#fff}
+.share-actions .text-button{grid-column:1/-1}

@@ -1,4 +1,4 @@
-import { bsides, drawCard } from './bsides.js';
+import { bsides, drawCard, drawSet } from './bsides.js';
 import { parseSources, recap } from './github-recap.js';
 
 const serverMode = document.querySelector('meta[name="pushprint-mode"]')?.content === 'server';
@@ -675,11 +675,11 @@ function render() {
       ${stats([[active,'Active days'],[streak,'Longest streak (days)'],[peak?.[1] ?? 0,peak ? 'Commits on ' + date(peak[0]) : 'Peak day']])}`,
     () => `<div class="eyebrow">QUARTERLY TRACKLIST</div><h1>What you shipped.</h1><p>${data.demo ? 'Open a repository to see its dated commits.' : number(data.repositoryCount) + (data.privateMix ? ' repositories found. Open any repository' : ' public repositories found. Open any repository') + ' to see its dated commits.'}</p><div class="repo-filter"><label for="repo-filter">Find a repository</label><input type="search" id="repo-filter" value="${clean(repositoryFilter)}" placeholder="Search by repo or owner"></div><div class="tracklist">${tracklist()}</div><p id="track-empty" role="status" hidden>No matching repositories.</p>`,
     () => `<div class="eyebrow">DEEP CUTS</div><h1>Behind the mix.</h1>${standout ? `<div class="standout"><span>${data.limited ? 'TOP PROJECT IN THIS SCAN' : 'TOP PROJECT'}</span><strong>${clean(standout[0])}</strong><span>${number(standout[1])} commits</span></div>` : ''}<div class="detail-grid"><section><h2>Project languages</h2><p>Primary languages of contributing repositories with available metadata.</p>${languages.length ? languages.map(([name,count]) => `<div class="meter"><span>${clean(name)}</span><i style="--fill:${count / languages[0][1] * 100}%"></i><b>${count}</b></div>`).join('') : '<p>No matching repository languages found.</p>'}</section><section><h2>Commit sizes</h2><p>${sizes ? 'A sample of ' + sizes + ' commits, grouped by lines changed.' : 'Commit sizes are unavailable for this mix.'}</p>${sizes ? data.sizes.map((count,i) => `<div class="meter"><span>${['Under 50','50–249','250+'][i]}</span><i style="--fill:${count / sizes * 100}%"></i><b>${count}</b></div>`).join('') : ''}</section></div>`,
-    () => data.privateMix ? `<div class="vinyl locked" aria-hidden="true">${icon('lock', 30)}</div><div class="eyebrow">PRIVATE SESSION</div><h1>For your ears only.</h1><p>This mix includes private repository activity. View it in this tab, or switch to the public mix to export a cover or tracklist.</p><button type="button" class="outline" data-public-mix>Return to public mix</button>` : `<div class="eyebrow">LINER NOTES</div><h1>Drop your cover.</h1><div class="share-grid"><div class="share-card"><span>PUSHPRINT RECORDS <b>${data.year}</b></span><strong>@${clean(data.username)}</strong><p>${number(data.commits)} commits · ${number(streak)} day streak</p><span>${clean(languages.slice(0,3).map(([name]) => name).join(' / ') || 'PUBLIC GITHUB MIX')}</span></div><div><label for="notes">Add your own liner notes</label><textarea id="notes" maxlength="1200" rows="4" placeholder="What are you proudest of shipping?">${clean(notes[0])}</textarea><div class="share-actions"><button class="primary" id="download">${icon('download')} Cover PNG</button><button class="outline" id="story">Story PNG</button><button class="outline" id="markdown">Notes .md</button><button class="text-button" id="copy">Share recap ${icon('share',13)}</button></div><p><a href="./">Make your own mix</a></p><p id="status" role="status"></p></div></div>${profileExport()}`,
+    () => data.privateMix ? `<div class="vinyl locked" aria-hidden="true">${icon('lock', 30)}</div><div class="eyebrow">PRIVATE SESSION</div><h1>For your ears only.</h1><p>This mix includes private repository activity. View it in this tab, or switch to the public mix to export a cover or tracklist.</p><button type="button" class="outline" data-public-mix>Return to public mix</button>` : `<div class="eyebrow">LINER NOTES</div><h1>Drop your cover.</h1><div class="share-grid"><div class="share-card"><span>PUSHPRINT RECORDS <b>${data.year}</b></span><strong>@${clean(data.username)}</strong><p>${number(data.commits)} commits · ${number(streak)} day streak</p><span>${clean(languages.slice(0,3).map(([name]) => name).join(' / ') || 'PUBLIC GITHUB MIX')}</span></div><div><label for="notes">Add your own liner notes</label><textarea id="notes" maxlength="1200" rows="4" placeholder="What are you proudest of shipping?">${clean(notes[0])}</textarea><div class="share-actions"><button class="primary" id="download">${icon('download')} Cover PNG</button><button class="outline" id="story">Story PNG</button><button class="outline" id="set">All cards</button><button class="outline" id="markdown">Notes .md</button><button class="text-button" id="copy">Share recap ${icon('share',13)}</button></div><p><a href="./">Make your own mix</a></p><p id="status" role="status"></p></div></div>${profileExport()}`,
   ];
   const bside = card && `<canvas class="bside" role="img" aria-label="${clean(card.label + ': ' + card.headline + ' ' + card.line)}"></canvas>
     ${data.privateMix ? '<p class="bside-note">Private mixes stay in this tab, so these cannot be saved.</p>'
-      : `<div class="bside-actions"><button class="primary" type="button" data-save="1920">${icon('download')} Story</button><button class="outline" type="button" data-save="1350">Post</button></div>`}
+      : `<div class="bside-actions"><button class="primary" type="button" data-save="1920">${icon('download')} Story</button><button class="outline" type="button" data-save="1350">Post</button><button class="outline all" type="button" data-set>Whole set, one picture</button></div>`}
     <p id="status" role="status"></p>`;
   app.innerHTML = `<section class="player ${card ? 'theme-b card-' + card.color : 'theme-' + step}" aria-label="Recap player">
     <div class="player-top"><span>${icon('record')} ${clean(subtitle.replace('PRIVATE MIX', 'PRIVATE'))} · ${data.year}</span><div class="player-tools"><button id="soundtrack" class="soundtrack" type="button">${icon('audio', 17)}</button><a href="./" aria-label="Exit recap">×</a></div></div>
@@ -722,6 +722,7 @@ function render() {
     };
     $('#download').onclick = () => downloadCover(false);
     $('#story').onclick = () => downloadCover(true);
+    $('#set').onclick = downloadSet;
     $('#markdown').onclick = () => {
       const lines = ['# ' + data.year + ' Pushprint — @' + data.username,
         '', data.commits + ' commits · ' + streak + ' day streak', '', notes[0] || '', '', '## Tracklist', ''];
@@ -783,6 +784,7 @@ async function paintCard(card) {
   await loadFonts();
   if (recap !== data || !canvas.isConnected) return;
   drawCard(canvas, card, meta);
+  if ($('[data-set]')) $('[data-set]').onclick = downloadSet;
   app.querySelectorAll('[data-save]').forEach(button => button.onclick = () => {
     const picture = document.createElement('canvas');
     drawCard(picture, card, meta, Number(button.dataset.save));
@@ -821,23 +823,39 @@ function loadFonts() {
   return Promise.all([document.fonts.load('700 100px Space'), document.fonts.load('400 40px Space'), document.fonts.load('500 30px Plex')]).catch(() => {});
 }
 
-// The two pictures people post of the whole year: a 4:5 cover and a 9:16 story.
-async function downloadCover(story) {
+async function coverCard() {
   const recap = data;
   const {monthly, streak, active} = summary();
   const image = new Image();
   image.src = coverUrl;
   await Promise.all([image.decode().catch(() => {}), loadFonts()]);
-  if (recap !== data) return;
-  const canvas = document.createElement('canvas');
-  drawCard(canvas, {
+  return {
     id: 'cover', label: recap.year + ' mixtape', color: 'lav', headline: 'On record.',
     line: number(recap.commits) + (recap.limited ? ' commits found' : ' commits') + ', one year.',
     image, months: monthly,
     columns: true, rows: [...(recap.prs == null ? [] : [['Public PRs', number(recap.prs)]]),
       ['Active days', number(active)], ['Day streak', number(streak)]],
-  }, pictureMeta(recap), story ? 1920 : 1350);
+  };
+}
+
+// The two pictures people post of the whole year: a 4:5 cover and a 9:16 story.
+async function downloadCover(story) {
+  const recap = data;
+  const card = await coverCard();
+  if (recap !== data) return;
+  const canvas = document.createElement('canvas');
+  drawCard(canvas, card, pictureMeta(recap), story ? 1920 : 1350);
   saveImage(canvas, story ? 'cover-story' : 'cover', recap);
+}
+
+async function downloadSet() {
+  const recap = data;
+  if (recap.privateMix) return;
+  const cover = await coverCard();
+  if (recap !== data) return;
+  const canvas = document.createElement('canvas');
+  drawSet(canvas, [cover, ...bsides(recap)], pictureMeta(recap));
+  saveImage(canvas, 'all-cards', recap);
 }
 
 function move(next) {

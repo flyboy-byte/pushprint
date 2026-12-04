@@ -4,12 +4,12 @@ GitHub Pages is the static edition. The Node release serves the recap UI, GitHub
 
 ## Install a release
 
-Download the `pushprint-server-v1.2.0.tar.gz` archive and its matching `.sha256` file from [GitHub Releases](https://github.com/flyboy-byte/pushprint/releases). Use the filenames for the version you downloaded.
+Download the `pushprint-server-v1.3.0.tar.gz` archive and its matching `.sha256` file from [GitHub Releases](https://github.com/flyboy-byte/pushprint/releases). Use the filenames for the version you downloaded.
 
 ```sh
-sha256sum -c pushprint-server-v1.2.0.tar.gz.sha256
-tar -xzf pushprint-server-v1.2.0.tar.gz
-cd pushprint-server-v1.2.0
+sha256sum -c pushprint-server-v1.3.0.tar.gz.sha256
+tar -xzf pushprint-server-v1.3.0.tar.gz
+cd pushprint-server-v1.3.0
 npm start
 ```
 
@@ -74,7 +74,7 @@ After versioning `package.json` and tagging the tested commit, run:
 npm run check
 npm test
 npm run build:pages
-npm run package:server -- v1.2.0
+npm run package:server -- v1.3.0
 ```
 
 The packaging command uses Git, Node, and `sha256sum`. It archives a fixed list of files from the tag. Upload the archive and checksum from `release/` to the GitHub release for that tag, or run **Publish Pushprint backend release** from the Actions tab with the tag. That workflow checks, packages, and publishes the tagged code.

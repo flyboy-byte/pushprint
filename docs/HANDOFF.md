@@ -2,7 +2,7 @@
 
 ## Current state
 
-Last deployment verified: 2026-12-04, v1.2.0.
+Last deployment verified: 2026-12-04, v1.3.0.
 
 - Production branch is [flyboy-byte/pushprint `main`](https://github.com/flyboy-byte/pushprint). The [hosted copy](https://pushprint.flyboybyte.com/recap/flyboy-byte) runs the Node server from a release archive (see [DEPLOY.md](DEPLOY.md)). The [Pages edition](https://flyboy-byte.github.io/pushprint/) deploys on every push to `main`.
 - Hosted: GitHub App sign-in open to anyone, private mixes, full public mixes with or without sign-in, `/card` and `/badge` for any account. The sample is a real torvalds 2026 snapshot.

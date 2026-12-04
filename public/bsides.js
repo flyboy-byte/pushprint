@@ -433,3 +433,30 @@ export function drawCard(canvas, card, meta, height = 1350) {
   write('@' + username, 70, bottom, title(44), text, 'left', 560);
   write(footnote, 1010, bottom, mono(22), text, 'right', 400);
 }
+
+// Every card on one picture: the cover first, then the B-sides, four across at most.
+export function drawSet(canvas, cards, meta) {
+  const columns = cards.length > 6 ? 4 : cards.length > 4 ? 3 : 2;
+  const rows = Math.ceil(cards.length / columns);
+  const width = 540;
+  const height = 675;
+  const gap = 16;
+  canvas.width = columns * width + (columns + 1) * gap;
+  canvas.height = rows * height + (rows + 1) * gap;
+  const context = canvas.getContext('2d');
+  context.fillStyle = inks.ink;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  const card = canvas.ownerDocument.createElement('canvas');
+  for (let index = 0; index < rows * columns; index++) {
+    const x = gap + index % columns * (width + gap);
+    const y = gap + Math.floor(index / columns) * (height + gap);
+    if (index < cards.length) {
+      drawCard(card, cards[index], meta);
+      context.drawImage(card, x, y, width, height);
+    } else {
+      // An empty slot gets a record rather than a hole.
+      vinyl(context, x + width / 2, y + height / 2, width * .36, inks.lime, {shadow: false});
+      pen(context)('PUSHPRINT', x + width / 2, y + height - 70, mono(30), inks.lav, 'center');
+    }
+  }
+}
