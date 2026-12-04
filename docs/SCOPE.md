@@ -142,4 +142,4 @@ Not done:
 - Story PNG, share button, contribution figures in the UI and `anyone` mode have not been tried in a real browser or with a real sign-in.
 - The since/until date question for direct scans is unverified.
 - Per-user link previews.
-- Subdomain is live with sign-in off. GitHub App registration and a real sign-in: need the owner.
+- Per-user cards and badges on the server, open sign-in with a privacy step (2026-12-03). Server redeploy, GitHub App registration and a real sign-in: in progress.

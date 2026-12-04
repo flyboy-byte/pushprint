@@ -61,13 +61,15 @@ On the Pages-only build, **Connect GitHub** accepts a [short-lived fine-grained 
 | `GITHUB_REDIRECT_URI` | Registered callback, such as `http://localhost:3000/auth/callback` |
 | `PUSHPRINT_OWNER` | Account allowed to use private mixes. Defaults to `flyboy-byte`. |
 | `PUSHPRINT_PRIVATE` | `owner` (default), or `anyone` to let each signed-in account play only its own private mix. The GitHub App must then be installable by any account. |
+| `GITHUB_APP_SLUG` | The App's name in its public URL (`github.com/apps/<slug>`), for the "choose repos" link. |
+| `GITHUB_TOKEN` | Optional read-only token for `/card/<login>.svg` and `/badge/<login>.svg`. Needs no repository access. Without it those show a placeholder. |
 | `HOST`, `PORT` | Listen address. Defaults to `127.0.0.1:3000`; put a TLS proxy in front for public use. |
 
 Run `npm start` with those server variables. Pushprint checks the signed-in account and gets private history from repos that the user and the installation can both read. A mix includes up to 12 of those repos, ordered by most recent push.
 
 For a public deployment, set the repository **Actions variable** `PUSHPRINT_AUTH_URL` to the Node server’s HTTPS origin. Rebuild Pages and its **Connect GitHub** button will open the same Pushprint interface with GitHub App sign-in. Keep the client secret with Node. Use a loopback callback for local use when you don’t have a public backend.
 
-Public recaps run in the visitor’s browser in both modes, so the server needs no `GITHUB_TOKEN`. The legacy OAuth App settings (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`) only sign a visitor in.
+Public recaps run in the visitor’s browser in both modes. The server uses `GITHUB_TOKEN` only for cards and badges: figures are cached for six hours and lookups are capped at 60 a minute. The legacy OAuth App settings (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`) only sign a visitor in.
 
 </details>
 
@@ -80,7 +82,20 @@ With a token, Pushprint also reads GitHub's own contribution figures, shows them
 
 ## Put your mix on your profile
 
-The animated record card shows the year's contributions, active days, longest streak and top public repo. The Pages workflow redraws it daily from the figures behind your profile graph. `card-2026.svg` pins a year.
+Anyone can use the hosted card. Replace `octocat` with your username; add `?year=2025` to pin a year.
+
+```html
+<a href="https://pushprint.flyboybyte.com/recap/octocat">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="https://pushprint.flyboybyte.com/card/octocat.svg?theme=light">
+    <img src="https://pushprint.flyboybyte.com/card/octocat.svg" alt="My year on Pushprint" width="495">
+  </picture>
+</a>
+```
+
+A smaller badge is at `https://pushprint.flyboybyte.com/badge/octocat.svg`. Private repositories never appear on either.
+
+A fork's Pages build draws the same card for the fork owner. The animated record card shows the year's contributions, active days, longest streak and top public repo. The Pages workflow redraws it daily from the figures behind your profile graph. `card-2026.svg` pins a year.
 
 ```html
 <a href="https://flyboy-byte.github.io/pushprint/?user=flyboy-byte">

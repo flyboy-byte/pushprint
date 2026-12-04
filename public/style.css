@@ -192,3 +192,6 @@ dialog p{line-height:1.5}
 
 .story-cover{animation:drop .9s cubic-bezier(.2,.8,.2,1) both}
 @keyframes drop{from{opacity:0;transform:translateY(24px) rotate(-6deg)}}
+
+.privacy{margin:0 0 1.2rem;padding-left:1.1rem;display:grid;gap:.45rem;font-size:.92rem}
+#connection-on .primary{display:inline-flex;text-decoration:none}

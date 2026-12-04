@@ -18,7 +18,8 @@ Read the [README](README.md) for the product and setup, [CONTRIBUTING](CONTRIBUT
 
 ## Protect private data
 
-- On Pages anyone may play a private mix with their own token (owner's decision, 2026-12-03). The token and private data go between the visitor's browser and GitHub only: add no server, analytics or third-party request to that path, and keep the page's content security policy. The Node server stays owner-only unless `PUSHPRINT_PRIVATE=anyone` is set. It additionally requires a GitHub App session and checks the intersection of the user's and the app installation's repository access. Public repo inputs stay public even when the caller is authenticated.
+- On Pages anyone may play a private mix with their own token (owner's decision, 2026-12-03). The token and private data go between the visitor's browser and GitHub only: add no server, analytics or third-party request to that path, and keep the page's content security policy. The Node server is owner-only unless `PUSHPRINT_PRIVATE=anyone` is set (the hosted copy sets it). Each account then gets only its own mix; the sign-in dialog states what the App can read, and that text must stay true. Sessions stay in memory only. Node additionally requires a GitHub App session and checks the intersection of the user's and the app installation's repository access. Public repo inputs stay public even when the caller is authenticated.
+- Cards and badges show public figures only: never a private repo name.
 - Keep private results out of share URLs, PNGs, Markdown exports, saved notes, build artifacts, and the public badge. Keep browser tokens in tab memory and OAuth credentials and tokens on the server.
 - Use synthetic credentials and repositories in tests. Keep secrets and real private commit data out of fixtures, logs, screenshots, and commits.
 

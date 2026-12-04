@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { recap } from './public/github-recap.js';
+import { contributions, recap } from './public/github-recap.js';
+import { renderBadge, renderCard } from './lib/card.js';
 
 const currentYear = new Date().getUTCFullYear();
 const sessions = new Map();
@@ -31,6 +32,23 @@ const sessionCookie = prefix + 'pushprint';
 const stateCookie = prefix + 'pushprint_state';
 const maxPending = 500;
 const maxSessions = 500;
+// Public install page of the GitHub App, so a signed-in visitor can pick or change repos.
+const appSlug = /^[a-z\d-]{1,100}$/i.test(process.env.GITHUB_APP_SLUG || '') ? process.env.GITHUB_APP_SLUG : '';
+const installUrl = appSlug ? 'https://github.com/apps/' + appSlug + '/installations/new' : null;
+const usernamePattern = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i;
+// Card figures are public data read with the server's token: cached, and GitHub lookups capped per minute.
+const figureCache = new Map();
+const maxFigures = 2000;
+const lookupsPerMinute = 60;
+let lookupWindow = {start: 0, used: 0};
+const fonts = {
+  space: (await readFile(new URL('./public/space.woff2', import.meta.url))).toString('base64'),
+  mono: (await readFile(new URL('./public/mono.woff2', import.meta.url))).toString('base64'),
+};
+const svgHeaders = {
+  'Content-Type': 'image/svg+xml; charset=utf-8',
+  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; font-src data:",
+};
 const securityHeaders = {
   'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
   'X-Content-Type-Options': 'nosniff',
@@ -92,6 +110,28 @@ async function appPrivateSources(token) {
 }
 
 
+// Early in a year there is little to show, so cards default to the finished year until April.
+function featuredYear() {
+  return new Date().getUTCMonth() < 3 ? currentYear - 1 : currentYear;
+}
+
+// Returns {figures, fresh}. figures is null for unknown accounts, without a token, or over the lookup budget.
+async function figuresFor(login, year) {
+  const key = login.toLowerCase() + ':' + year;
+  const cached = figureCache.get(key);
+  if (cached && cached.expires > Date.now()) return cached;
+  if (!process.env.GITHUB_TOKEN) return {figures: null};
+  if (Date.now() - lookupWindow.start > 60000) lookupWindow = {start: Date.now(), used: 0};
+  if (lookupWindow.used >= lookupsPerMinute) return cached || {figures: null};
+  lookupWindow.used++;
+  const figures = await contributions(github, login, year, process.env.GITHUB_TOKEN);
+  cleanup(figureCache);
+  if (figureCache.size >= maxFigures) figureCache.delete(figureCache.keys().next().value);
+  const entry = {figures, expires: Date.now() + (figures ? 6 * 3600000 : 600000)};
+  figureCache.set(key, entry);
+  return entry;
+}
+
 // Revoking is best effort: the session is already gone if GitHub cannot be reached.
 async function revoke(token) {
   try {
@@ -119,7 +159,9 @@ async function handle(request, response) {
   const privateAvailable = !!viewer && viewer.githubApp && (openToAll || viewer.user.login.toLowerCase() === owner);
   if (url.pathname === '/api/session') {
     response.setHeader('Cache-Control', 'no-store');
-    response.writeHead(200, {'Content-Type': 'application/json'}).end(JSON.stringify({configured: oauthReady, privateAvailable: !!privateAvailable, user: viewer?.user || null}));
+    response.writeHead(200, {'Content-Type': 'application/json'}).end(JSON.stringify({
+      configured: oauthReady, open: openToAll, installUrl, privateAvailable: !!privateAvailable, user: viewer?.user || null,
+    }));
     return;
   }
   if (url.pathname === '/auth/login' && oauthReady) {
@@ -219,6 +261,22 @@ async function handle(request, response) {
     }
     return;
   }
+  const widget = url.pathname.match(/^\/(card|badge)\/([^/]+)\.svg$/);
+  if (widget) {
+    const [, kind, login] = widget;
+    const requested = Number(url.searchParams.get('year'));
+    const year = Number.isInteger(requested) && requested >= 2008 && requested <= currentYear ? requested : featuredYear();
+    if (!usernamePattern.test(login)) {
+      response.writeHead(404).end('Not found');
+      return;
+    }
+    const {figures} = await figuresFor(login, year);
+    const svg = kind === 'card'
+      ? renderCard({login, year, figures}, {theme: url.searchParams.get('theme') === 'light' ? 'light' : 'dark', fonts})
+      : renderBadge({login, year, total: figures?.total ?? null});
+    response.writeHead(200, {...svgHeaders, 'Cache-Control': 'public, max-age=' + (figures ? 3600 : 300)}).end(svg);
+    return;
+  }
   const entry = assets.has(url.pathname) ? [url.pathname, assets.get(url.pathname)]
     : /^\/(?:recap\/[a-z\d-]+\/?)?$/i.test(url.pathname) ? ['/index.html', 'text/html'] : null;
   if (!entry) {
@@ -229,8 +287,20 @@ async function handle(request, response) {
     const [file, type] = entry;
     let body = await readFile(new URL('./public' + file, import.meta.url));
     if (type === 'text/html') {
-      body = body.toString().replace('<head>', '<head><base href="/"><meta name="pushprint-mode" content="server">'
-        + (secure ? '<meta property="og:image" content="' + callbackUrl.origin + '/og.png">' : ''));
+      // Link previews for /recap/<login>. The login is checked against usernamePattern, so it needs no escaping.
+      const login = url.pathname.match(/^\/recap\/([^/]+)\/?$/)?.[1];
+      const named = login && usernamePattern.test(login) ? login : null;
+      const origin = secure ? callbackUrl.origin : '';
+      const tags = origin ? '<meta property="og:image" content="' + origin + '/og.png">'
+        + '<meta property="og:url" content="' + origin + (named ? '/recap/' + named : '/') + '">' : '';
+      let html = body.toString().replace('<head>', '<head><base href="/"><meta name="pushprint-mode" content="server">' + tags);
+      if (named) {
+        html = html.replace('<meta property="og:title" content="Pushprint — Your code. On record.">',
+          '<meta property="og:title" content="@' + named + ' on record · Pushprint">')
+          .replace('<meta property="og:description" content="A year of GitHub commits, pressed into a five-track mixtape.">',
+            '<meta property="og:description" content="Play @' + named + '’s year of GitHub commits as a five-track mixtape.">');
+      }
+      body = html;
     }
     response.writeHead(200, {'Content-Type': type + (/^(audio|font|image)\//.test(type) ? '' : '; charset=utf-8')}).end(body);
   } catch {

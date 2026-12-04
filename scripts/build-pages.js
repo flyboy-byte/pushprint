@@ -1,6 +1,6 @@
 import { cp, readFile, writeFile } from 'node:fs/promises';
 import { contributions } from '../public/github-recap.js';
-import { renderCard } from './card.js';
+import { renderBadge, renderCard } from '../lib/card.js';
 
 const source = new URL('../public/', import.meta.url);
 const output = new URL('../dist/', import.meta.url);
@@ -52,16 +52,7 @@ if (process.env.GITHUB_ACTIONS === 'true') {
     // The public link still works if GitHub search is temporarily unavailable.
   }
 }
-const width = Math.max(215, 100 + login.length * 7, 60 + label.length * 6);
-await writeFile(new URL('badge.svg', output),
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="40" role="img" aria-label="Play @${login}'s public Pushprint mix">
-  <rect width="${width}" height="40" rx="8" fill="#19171d"/>
-  <rect x="1" y="1" width="38" height="38" rx="7" fill="#ddf681"/>
-  <circle cx="20" cy="20" r="11" fill="none" stroke="#19171d" stroke-width="2"/>
-  <circle cx="20" cy="20" r="3" fill="#19171d"/>
-  <text x="50" y="16" fill="#c8b7fa" font-family="monospace" font-size="9" font-weight="bold">${label}</text>
-  <text x="50" y="30" fill="#fff" font-family="sans-serif" font-size="13" font-weight="bold">@${login}</text>
-</svg>\n`);
+await writeFile(new URL('badge.svg', output), renderBadge({login, year, total: null}).replace('PUSHPRINT / PUBLIC MIX', label));
 
 // Profile cards from GitHub's own figures. Without a token or on any failure, no card is written.
 const token = process.env.GITHUB_TOKEN;

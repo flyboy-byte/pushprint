@@ -28,13 +28,14 @@ One UI runs in two modes:
 | Mode detection | default | server injects `<base href="/">` and `<meta name="pushprint-mode" content="server">` into `index.html` |
 | Recap runs in | the browser, calling GitHub directly | public: the same browser path; private: the server, via `/api/private` |
 | Share URL | `?user=&year=` | `/recap/<user>?year=` |
-| Private mix | fine-grained token held in tab memory | GitHub App session cookie, owner only |
+| Private mix | fine-grained token held in tab memory | GitHub App session cookie; owner only unless `PUSHPRINT_PRIVATE=anyone` (set on the hosted copy) |
+| Profile widgets | `card*.svg` for the repo owner, built daily | `/card/<login>.svg`, `/badge/<login>.svg` for anyone, cached |
 
 `public/github-recap.js` is the engine both modes import. `recap(github, username, year, token, sources, options)` takes the GitHub fetcher as an argument: `publicGitHub`/`githubForLookup` in `public/app.js` (page cache, rate-limit waits, abort; public recaps in both modes) or `github()` in `server.js`. Both fetchers must keep throwing errors with `status`, because the engine branches on it (403/429 stops pagination, 409 means an empty repo). The same injection is how tests mock GitHub.
 
 `public/app.js` builds the UI from template strings, so escape any GitHub or user text with `clean()`. Its `demo()` builds the sample mix by hand in the shape `recap()` returns; a change to that shape has to be made in both.
 
-`scripts/build-pages.js` copies `public/` to `dist/`, optionally injects the `pushprint-auth` meta from `PUSHPRINT_AUTH_URL`, and generates `badge.svg` (PR count, queried only when `GITHUB_ACTIONS` is `true`) and the `card*.svg` profile widgets drawn by `scripts/card.js` (only when `GITHUB_TOKEN` is set).
+`scripts/build-pages.js` copies `public/` to `dist/`, optionally injects the `pushprint-auth` meta from `PUSHPRINT_AUTH_URL`, and generates `badge.svg` (PR count, queried only when `GITHUB_ACTIONS` is `true`) and the `card*.svg` profile widgets drawn by `lib/card.js` (only when `GITHUB_TOKEN` is set). The server uses the same `lib/card.js`, so a server redeploy must include `lib/`.
 
 ## Adding files
 

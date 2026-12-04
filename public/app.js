@@ -126,6 +126,7 @@ let connectAttempt = 0;
 let privateRepos = [];
 let privateCount = 0;
 let serverPrivate = false;
+let installUrl = null;
 let privateStatus = '';
 let privateLoading = false;
 
@@ -155,7 +156,7 @@ async function findPrivateRepos() {
     }
     privateStatus = privateCount
       ? 'Includes your ' + privateCount + ' most recently pushed accessible private ' + (privateCount === 1 ? 'repo.' : 'repos.')
-      : serverMode ? 'Install the Pushprint GitHub App on the private repositories you want to include.'
+      : serverMode ? 'Install the Pushprint GitHub App on the private repositories you want in your mix, then reload.'
         : 'No private repositories are available to this token. On GitHub, select your repositories and grant Contents read access.';
   } catch (error) {
     if (token !== browserToken) return;
@@ -171,8 +172,10 @@ function paintPrivateArea() {
   const area = $('#private-area');
   if (!area || !canPlayPrivate()) return;
   area.hidden = false;
+  const manage = serverMode && installUrl && !privateLoading
+    ? `<a href="${clean(installUrl)}" target="_blank" rel="noopener noreferrer">${privateCount ? 'Change which repos' : 'Choose repos on GitHub'} ↗</a>` : '';
   area.innerHTML = `<div><span class="private-tag">${icon('lock', 14)} YOUR SESSION</span>
-    <p role="status">${privateLoading ? 'Checking which repos GitHub lets this token read…' : clean(privateStatus)}</p></div>
+    <p role="status">${privateLoading ? 'Checking which repos GitHub lets you read…' : clean(privateStatus)} ${manage}</p></div>
     ${privateCount ? '<button class="outline" type="button" id="play-private">Play my private mix</button>' : ''}`;
   if ($('#play-private')) $('#play-private').onclick = playPrivate;
 }
@@ -759,8 +762,11 @@ $('#connect').onclick = async () => {
   } else if (viewer) {
     const response = await fetch('/auth/logout', {method:'POST'});
     if (response.ok) location.assign('/');
-  } else if (configured) location.assign('/auth/login');
-  else $('#connection').showModal();
+  } else {
+    $('#connection-on').hidden = !configured;
+    $('#connection-off').hidden = configured;
+    $('#connection').showModal();
+  }
 };
 
 $('#token-dialog').addEventListener('close', () => {
@@ -802,6 +808,7 @@ route();
 if (serverMode) fetch('/api/session').then(response => response.json()).then(session => {
   viewer = session.user;
   configured = session.configured;
+  installUrl = typeof session.installUrl === 'string' && session.installUrl.startsWith('https://github.com/apps/') ? session.installUrl : null;
   serverPrivate = session.privateAvailable === true;
   updateConnection();
   if (serverPrivate) findPrivateRepos();

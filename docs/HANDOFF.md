@@ -13,7 +13,7 @@ Public recaps run in the browser in both modes; the Node server only signs in an
 
 ## Address
 
-Decided 2026-12-03: private data must never pass through a server the owner runs, so the public address is `pushprint.flyboybyte.com` served by GitHub Pages, and the Node server there is being retired. No GitHub App is needed. The Node mode stays in the code for forks that want one-click sign-in.
+Decided by the owner 2026-12-03 (supersedes a same-day plan to move the subdomain to Pages, which was cancelled before DNS changed): `pushprint.flyboybyte.com` runs the Node server on the owner's VPS, with GitHub sign-in open to anyone (`PUSHPRINT_PRIVATE=anyone`) and per-user `/card/<login>.svg` and `/badge/<login>.svg`, as ArtCraft Contributors does. `flyboy-byte.github.io/pushprint` stays as the fork-friendly static build with token connection, and has no custom domain. A push to `main` updates Pages only; the server is redeployed separately (server details live outside this repository).
 
 ## Product intent and references
 

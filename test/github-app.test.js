@@ -19,6 +19,20 @@ globalThis.fetch = async (input, options) => {
   }
   const token = options.headers.Authorization;
   if (url.pathname.startsWith('/applications/')) return new Response(null, {status:204});
+  if (url.pathname === '/graphql') {
+    const {variables} = JSON.parse(options.body);
+    if (variables.login.toLowerCase() !== 'alex') return Response.json({data: {user: null}});
+    const year = variables.from.slice(0, 4);
+    return Response.json({data: {user: {contributionsCollection: {
+      totalCommitContributions: 5, totalPullRequestContributions: 0, totalPullRequestReviewContributions: 0,
+      totalIssueContributions: 0, restrictedContributionsCount: 0,
+      contributionCalendar: {totalContributions: 42, weeks: [{contributionDays: [{date: year + '-03-02', contributionCount: 4}]}]},
+      commitContributionsByRepository: [
+        {repository: {nameWithOwner: 'alex/secret-plans', isPrivate: true}, contributions: {totalCount: 9}},
+        {repository: {nameWithOwner: 'alex/<tool>', isPrivate: false}, contributions: {totalCount: 4}},
+      ],
+    }}}});
+  }
   const owner = 'Bearer ghu_owner';
   const privateRepo = {full_name:'flyboy-byte/hidden-project', private:true, default_branch:'main', pushed_at:'2026-11-01T00:00:00Z'};
   if (url.pathname === '/user') return Response.json({login: token === owner ? 'flyboy-byte' : 'guest'});
@@ -132,7 +146,7 @@ test('GitHub App OAuth verifies PKCE and limits private recaps to the authorized
   assert.equal((await request('/api/private')).status, 403);
   const owner = await signIn('owner', true);
   assert.deepEqual(await request('/api/session', owner).then(json), {
-    configured: true, privateAvailable: true, user: {login: 'flyboy-byte'},
+    configured: true, open: false, installUrl: null, privateAvailable: true, user: {login: 'flyboy-byte'},
   });
   assert.deepEqual(await request('/api/private', owner).then(json), {count:1});
   const crossOrigin = await request('/api/private?year=2026', {
@@ -150,4 +164,32 @@ test('GitHub App OAuth verifies PKCE and limits private recaps to the authorized
   assert.equal((await request('/api/recap?username=flyboy-byte&year=2026', owner)).status, 404);
   await request('/auth/logout', {method:'POST', headers:owner.headers});
   assert.equal((await request('/api/private', owner)).status, 403);
+});
+
+test('cards and badges work for any account and never show private repo names', async t => {
+  const request = await start(t, 31921, {GITHUB_TOKEN: 'server-token'});
+  const card = await request('/card/alex.svg');
+  assert.equal(card.status, 200);
+  assert.match(card.headers.get('content-type'), /^image\/svg\+xml/);
+  assert.match(card.headers.get('content-security-policy'), /default-src 'none'/);
+  const svg = await card.text();
+  assert.match(svg, />42</);
+  assert.match(svg, /alex\/&lt;tool&gt;/);
+  assert.doesNotMatch(svg, /secret-plans/);
+  assert.match(await request('/card/alex.svg?theme=light').then(response => response.text()), /#f8f7f2/);
+  assert.match(await request('/badge/alex.svg').then(response => response.text()), /42 CONTRIBUTIONS/);
+  assert.match(await request('/card/nobody.svg').then(response => response.text()), /Press play\./);
+  assert.equal((await request('/card/not_a%20name.svg')).status, 404);
+  const page = await request('/recap/alex').then(response => response.text());
+  assert.match(page, /og:title" content="@alex on record/);
+});
+
+test('without a server token, cards fall back and cache briefly', async t => {
+  const request = await start(t, 31922, {GITHUB_TOKEN: '', GITHUB_APP_SLUG: 'pushprint-test', PUSHPRINT_PRIVATE: 'anyone'});
+  const card = await request('/card/alex.svg');
+  assert.match(await card.text(), /Press play\./);
+  assert.equal(card.headers.get('cache-control'), 'public, max-age=300');
+  const session = await request('/api/session').then(response => response.json());
+  assert.equal(session.installUrl, 'https://github.com/apps/pushprint-test/installations/new');
+  assert.equal(session.open, true);
 });

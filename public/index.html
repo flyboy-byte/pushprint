@@ -21,7 +21,18 @@
   </div></header>
   <main id="app" class="shell"></main>
   <footer class="site-footer"><div class="shell footer-inner"><span>© Pushprint</span><span>Built from public GitHub activity.</span></div></footer>
-  <dialog id="connection"><form method="dialog"><button class="close" aria-label="Close">×</button></form><h2>Connect GitHub</h2><p>The preview needs a GitHub OAuth app before it can connect your account. You can generate a mix from any public username in the meantime.</p><form method="dialog"><button class="primary">Got it</button></form></dialog>
+  <dialog id="connection"><form method="dialog"><button class="close" aria-label="Close">×</button></form><h2>Connect GitHub</h2>
+    <div id="connection-off"><p>GitHub sign-in is not set up on this server yet. You can play a mix for any public username in the meantime.</p><form method="dialog"><button class="primary">Got it</button></form></div>
+    <div id="connection-on" hidden>
+      <p>Signing in adds your private repositories to your own mix. Nobody else can see that mix.</p>
+      <ul class="privacy">
+        <li>Pushprint can read only the repositories you install it on, read-only. You pick them on GitHub and can change or remove them any time.</li>
+        <li>Read access includes the code in those repos. Pushprint uses only commit history, dates and line counts.</li>
+        <li>Your sign-in is held in this server's memory for up to eight hours and never written to disk. Disconnect ends it and revokes it at GitHub.</li>
+        <li>Private mixes are never saved, shared or exported. The server is run by @flyboy-byte; <a href="https://github.com/flyboy-byte/pushprint" target="_blank" rel="noopener noreferrer">the code is public ↗</a>.</li>
+      </ul>
+      <a class="primary" href="/auth/login">Continue to GitHub</a>
+    </div></dialog>
   <dialog id="token-dialog">
     <form method="dialog"><button class="close" aria-label="Close">×</button></form>
     <h2>Connect GitHub</h2>
