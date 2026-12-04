@@ -133,12 +133,12 @@ export function parseSources(input) {
   return [...sources.values()];
 }
 
-async function scanSource(github, source, login, year, token) {
+async function scanSource(github, source, login, year, token, maxPagesWithToken = 20) {
   const status = {source: source.name + (source.ref ? '@' + source.ref : ''), state: 'complete', commits: []};
   try {
     const repo = await github('/repos/' + source.name, token);
     if (repo.private !== Boolean(source.private)) return {...status, state: 'unavailable'};
-    const maxPages = token ? 20 : 5;
+    const maxPages = token ? maxPagesWithToken : 5;
     for (let page = 1; page <= maxPages; page++) {
       const query = new URLSearchParams({
         sha: source.ref || repo.default_branch,
@@ -189,13 +189,14 @@ export async function recap(github, username, year, token, sources = [], options
   const gaps = (counted?.repositories || [])
     .filter(repo => !named.has(repo.name.toLowerCase()) && repo.count > (found.get(repo.name.toLowerCase()) || 0))
     .sort((a, b) => b.count - (found.get(b.name.toLowerCase()) || 0) - (a.count - (found.get(a.name.toLowerCase()) || 0)))
-    .slice(0, gapLimit);
+    .slice(0, options.gapLimit ?? gapLimit);
   const targets = [...sources, ...gaps.map(repo => ({name: repo.name}))];
   const scans = [];
-  for (let index = 0; index < targets.length; index += 2) {
+  const parallel = options.parallel ?? 2;
+  for (let index = 0; index < targets.length; index += parallel) {
     options.signal?.throwIfAborted();
-    const batch = targets.slice(index, index + 2);
-    scans.push(...await Promise.all(batch.map(source => scanSource(github, source, user.login, year, token))));
+    const batch = targets.slice(index, index + parallel);
+    scans.push(...await Promise.all(batch.map(source => scanSource(github, source, user.login, year, token, options.maxPages))));
   }
   if (searchError && !scans.some(scan => scan.state !== 'unavailable')) throw searchError;
   const indexedMatches = new Set(commits
@@ -270,6 +271,8 @@ export async function recap(github, username, year, token, sources = [], options
     added, searchUnavailable: !!searchError, sources: scans.map(scan => ({
       source: scan.source, state: scan.state, commitCount: new Set(scan.commits.map(item => item.sha)).size,
     })),
-    limited: Boolean(limited || indexedMatches < first.total_count || scans.some(scan => scan.state !== 'complete')),
+    // With GitHub's own count, coverage is measured against it; otherwise against search.
+    limited: counted ? unique.size < counted.commits || scans.some(scan => scan.state !== 'complete')
+      : Boolean(limited || indexedMatches < first.total_count || scans.some(scan => scan.state !== 'complete')),
   };
 }

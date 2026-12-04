@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { contributions, recap } from './public/github-recap.js';
+import { contributions, parseSources, recap } from './public/github-recap.js';
 import { renderBadge, renderCard } from './lib/card.js';
 
 const currentYear = new Date().getUTCFullYear();
@@ -38,6 +38,8 @@ const installUrl = appSlug ? 'https://github.com/apps/' + appSlug + '/installati
 const usernamePattern = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i;
 // Card figures are public data read with the server's token: cached, and GitHub lookups capped per minute.
 const figureCache = new Map();
+// Signed-in mixes, built with the visitor's own token. Keyed by session, so nobody sees another's cache.
+const mixCache = new Map();
 const maxFigures = 2000;
 const lookupsPerMinute = 60;
 let lookupWindow = {start: 0, used: 0};
@@ -63,7 +65,7 @@ function cleanup(map) {
 }
 
 const assets = new Map([
-  ['/beat.mp3', 'audio/mpeg'], ['/cover.webp', 'image/webp'], ['/og.png', 'image/png'], ['/app.js', 'text/javascript'], ['/github-recap.js', 'text/javascript'], ['/style.css', 'text/css'],
+  ['/beat.mp3', 'audio/mpeg'], ['/cover.webp', 'image/webp'], ['/og.png', 'image/png'], ['/sample.json', 'application/json'], ['/app.js', 'text/javascript'], ['/github-recap.js', 'text/javascript'], ['/style.css', 'text/css'],
   ['/space.woff2', 'font/woff2'], ['/mono.woff2', 'font/woff2'],
 ]);
 
@@ -220,6 +222,39 @@ async function handle(request, response) {
     sessions.delete(sessionKey);
     if (session) await revoke(session.token);
     response.writeHead(204, {'Set-Cookie': cookie(sessionCookie, '', 0)}).end();
+    return;
+  }
+  // A public mix built with the signed-in visitor's own GitHub token: GitHub's totals plus direct repo
+  // history, which is not capped like search. It spends the visitor's quota, not the server's.
+  if (url.pathname === '/api/mix') {
+    response.setHeader('Content-Type', 'application/json; charset=utf-8');
+    response.setHeader('Cache-Control', 'no-store');
+    if (!viewer) {
+      response.writeHead(401).end(JSON.stringify({error: 'Sign in to build a full mix.'}));
+      return;
+    }
+    const username = url.searchParams.get('username') || '';
+    const year = Number(url.searchParams.get('year'));
+    if (!usernamePattern.test(username) || !Number.isInteger(year) || year < 2008 || year > currentYear) {
+      response.writeHead(400).end(JSON.stringify({error: 'Enter a valid GitHub username and year.'}));
+      return;
+    }
+    try {
+      const sources = parseSources((url.searchParams.get('sources') || '').slice(0, 1900));
+      const key = JSON.stringify([sessionKey, username.toLowerCase(), year, sources]);
+      cleanup(mixCache);
+      let entry = mixCache.get(key);
+      if (!entry) {
+        if (mixCache.size >= 50) mixCache.delete(mixCache.keys().next().value);
+        entry = {expires: Date.now() + 600000, data: recap(github, username, year, viewer.token, sources, {deep: true, gapLimit: 100, parallel: 4, maxPages: 50})};
+        mixCache.set(key, entry);
+        entry.data.catch(() => mixCache.delete(key));
+      }
+      const result = await entry.data;
+      response.end(JSON.stringify(result));
+    } catch (error) {
+      response.writeHead(error.status || 502).end(JSON.stringify({error: error.status ? error.message : 'GitHub could not load this mix. Try again shortly.'}));
+    }
     return;
   }
   if (url.pathname === '/api/private') {

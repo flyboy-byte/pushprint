@@ -417,6 +417,13 @@ function stopScan() {
 
 async function loadRecap(username, year, rawSources) {
   const sources = parseSources(rawSources);
+  // Signed in on the server: build it there with the visitor's own token, complete instead of search-capped.
+  if (serverMode && viewer) {
+    const response = await fetch('/api/mix?' + new URLSearchParams({username, year, sources: rawSources}), {cache: 'no-store'});
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || 'Could not load this mix.');
+    return payload;
+  }
   const key = JSON.stringify([username.toLowerCase(), year, sources, viewer?.login]);
   const token = browserToken;
   const cached = publicCache.get(key);
@@ -457,7 +464,18 @@ async function route() {
   step = 0;
   data = null;
   if (params.get('demo') === '1' && username === 'sample') {
-    data = demo(lastYear);
+    // A real public year, snapshotted by scripts/sample.js. The made-up mix is only a fallback.
+    try {
+      const response = await fetch(new URL('./sample.json', import.meta.url));
+      if (!response.ok) throw new Error();
+      const snapshot = await response.json();
+      if (id !== ticket) return;
+      data = {...snapshot, demo: true};
+      lastYear = snapshot.year;
+    } catch {
+      if (id !== ticket) return;
+      data = demo(lastYear);
+    }
   } else {
     lastName = username;
     lastSources = params.get('sources') || '';
@@ -466,7 +484,7 @@ async function route() {
       home('Enter a valid GitHub username.');
       return;
     }
-    app.innerHTML = '<section class="state" role="status"><span class="spinner">' + icon('record',45) + '</span><h1>Pressing your record…</h1><p>Finding public activity for @' + clean(lastName) + '.</p><a href="./">Back to home</a></section>';
+    app.innerHTML = '<section class="state" role="status"><span class="spinner">' + icon('record',45) + '</span><h1>Pressing your record…</h1><p>' + (serverMode && viewer ? 'Reading every repo GitHub counts for @' + clean(lastName) + '. This can take a minute.' : 'Finding public activity for @' + clean(lastName) + '.') + '</p><a href="./">Back to home</a></section>';
     try {
       const payload = await loadRecap(username, lastYear, lastSources);
       if (id !== ticket) return;
@@ -559,12 +577,12 @@ function render() {
   const languages = Object.entries(data.languages).sort((a,b) => b[1] - a[1]);
   const sizes = data.sizes.reduce((sum, count) => sum + count, 0);
   const standout = step === 3 ? standoutProject() : null;
-  const subtitle = data.demo ? 'SAMPLE MIX' : data.privateMix ? 'PRIVATE MIX · @' + data.username : '@' + data.username;
+  const subtitle = data.demo ? 'SAMPLE MIX' + (data.username && data.username !== 'alexrivera' ? ' · @' + data.username : '') : data.privateMix ? 'PRIVATE MIX · @' + data.username : '@' + data.username;
   const coverage = !data.demo && (step === 2 || data.limited || scanFeedback) ? `<aside class="data-note" aria-label="Commit coverage">
-    <p>${data.searchUnavailable ? 'GitHub search was unavailable. The recap uses the selected repositories and branches.' :
-      'Loaded ' + number(data.scannedMatches) + ' of ' + number(data.searchMatches) + ' GitHub search matches. Search covers indexed public default branches.'}
-      ${data.added ? 'Direct scans added ' + number(data.added) + ' unique commits.' : ''} Each commit hash counts once.</p>
-    ${data.counted ? '<p>GitHub’s profile figures for ' + data.year + ': ' + number(data.counted.commits) + ' commit contributions, ' + number(data.counted.total) + ' contributions of all kinds. Those count differently from the commits listed here, which are ' + number(data.commits) + '.</p>' : ''}
+    <p>${data.counted ? 'Listed ' + number(data.commits) + ' of the ' + number(data.counted.commits) + ' commits GitHub counts for ' + data.year + ', read repo by repo. Any left out may sit under another email or outside a default branch.'
+      : data.searchUnavailable ? 'GitHub search was unavailable. The recap uses the selected repositories and branches.'
+      : 'Loaded ' + number(data.scannedMatches) + ' of ' + number(data.searchMatches) + ' GitHub search matches. Search covers indexed public default branches.' + (data.added ? ' Direct scans added ' + number(data.added) + ' unique commits.' : '') + (serverMode && !viewer && configured ? ' Connect GitHub for the full count.' : '')}
+      Each commit hash counts once.</p>
     ${!data.privateMix && activeLookup && (data.scannedMatches < data.searchMatches || continuation)
       ? '<button type="button" id="continue-scan" class="text-button">' + (continuation ? 'Stop scan' : 'Continue scan') + '</button>' : ''}
     ${scanFeedback ? '<p id="scan-feedback" role="status">' + clean(scanFeedback) + '</p>' : ''}
@@ -806,15 +824,17 @@ $('#token-form').onsubmit = async event => {
   }
 };
 window.addEventListener('popstate', route);
-route();
-if (serverMode) fetch('/api/session').then(response => response.json()).then(session => {
+// On the server, know who is signed in before the first lookup, so it can use their token.
+(serverMode ? fetch('/api/session', {cache: 'no-store'}).then(response => response.json()).then(session => {
   viewer = session.user;
   configured = session.configured;
   installUrl = typeof session.installUrl === 'string' && session.installUrl.startsWith('https://github.com/apps/') ? session.installUrl : null;
   serverPrivate = session.privateAvailable === true;
   updateConnection();
+}).catch(() => {}) : Promise.resolve()).finally(() => {
+  route();
   if (serverPrivate) findPrivateRepos();
-}).catch(() => {});
+});
 document.addEventListener('click', event => {
   const homeLink = event.target.closest('a[href="./"]');
   if (!homeLink || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

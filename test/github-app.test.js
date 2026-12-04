@@ -193,3 +193,14 @@ test('without a server token, cards fall back and cache briefly', async t => {
   assert.equal(session.installUrl, 'https://github.com/apps/pushprint-test/installations/new');
   assert.equal(session.open, true);
 });
+
+test('a full mix needs a session and uses the visitor\'s own token', async t => {
+  const request = await start(t, 31923, {PUSHPRINT_PRIVATE: 'anyone'});
+  assert.equal((await request('/api/mix?username=flyboy-byte&year=2026')).status, 401);
+  const owner = {headers: {Cookie: (await attempt(request, 'owner')).headers.getSetCookie()[0].split(';')[0]}};
+  assert.equal((await request('/api/mix?username=not%20valid&year=2026', owner)).status, 400);
+  const mix = await request('/api/mix?username=flyboy-byte&year=2026', owner);
+  assert.equal(mix.status, 200);
+  assert.equal(mix.headers.get('cache-control'), 'no-store');
+  assert.equal((await mix.json()).username, 'flyboy-byte');
+});

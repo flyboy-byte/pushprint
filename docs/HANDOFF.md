@@ -15,6 +15,10 @@ Public recaps run in the browser in both modes; the Node server only signs in an
 
 Decided by the owner 2026-12-03 (supersedes a same-day plan to move the subdomain to Pages, which was cancelled before DNS changed): `pushprint.flyboybyte.com` runs the Node server on the owner's VPS, with GitHub sign-in open to anyone (`PUSHPRINT_PRIVATE=anyone`) and per-user `/card/<login>.svg` and `/badge/<login>.svg`, as ArtCraft Contributors does. `flyboy-byte.github.io/pushprint` stays as the fork-friendly static build with token connection, and has no custom domain. A push to `main` updates Pages only; the server is redeployed separately (server details live outside this repository).
 
+## Counting (2026-12-03)
+
+Signed in on the server, `/api/mix` builds the mix with the visitor's own token: GitHub's contribution count, then every public repo GitHub counts read directly (up to 100 repos, 5,000 commits each). Measured: flyboy-byte 2026 listed 2,553 of 2,714 GitHub-counted commits in 18 s, up from 618 anonymously. Anonymous visitors still get the search-capped pass. The sample mix is a real snapshot in `public/sample.json` (torvalds 2026: 3,705 of 3,720), refreshed with `GITHUB_TOKEN=… npm run sample`.
+
 ## Product intent and references
 
 Pushprint tells a developer's year through the repos and commits behind it. The player moves from **Cover** to **Peak Volume**, **Tracklist**, **Deep Cuts**, and **Liner Notes**. The visual direction is a music recap with original vinyl artwork, short slides, and an optional beat. Private mixes are open to everyone through their own token (owner's decision, 2026-12-03). Public username lookup and fork setup stay simple.
