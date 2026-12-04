@@ -175,3 +175,17 @@ dialog p{line-height:1.5}
 .soundtrack[aria-pressed=true]{background:var(--ink);color:var(--lime)}
 .soundtrack[aria-pressed=true] svg{animation:beat-pulse .612s ease-in-out infinite alternate}
 @keyframes beat-pulse{from{transform:scaleY(.62)}to{transform:scaleY(1.1)}}
+.header-actions button{white-space:nowrap}
+@media(max-width:650px){
+ .player{overflow:clip}
+ .controls{position:sticky;bottom:0;background:inherit}
+ .theme-0 .slide{min-height:0;padding-top:16px;padding-bottom:18px}
+ .theme-0 .story-cover{max-width:min(235px,100%);aspect-ratio:1.5}
+ .theme-0 .story-split{gap:12px}
+ .theme-0 .data-note{margin:11px 0 0}
+}
+.repo-filter{margin:0 0 12px}
+.repo-filter input{padding:0 12px;max-width:360px;height:40px;border:1px solid #19171d75;border-radius:8px;background:#fff8}
+.standout{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 14px;padding:12px 15px;border:1px solid #19171d75;border-radius:8px;background:#fff5}
+.standout strong{overflow-wrap:anywhere}
+.standout span{font:500 11px/1.45 var(--mono)}

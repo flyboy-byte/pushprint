@@ -5,10 +5,10 @@ function search(github, kind, query, page = 1, size = 100, token) {
 const searchPageSize = 100;
 const searchResultLimit = 1000;
 
-async function collectCommits(github, login, year, first, token) {
+async function collectCommits(github, login, year, first, token, {deep = false, signal} = {}) {
   const commits = [...first.items];
   let limited = first.incomplete_results;
-  let requestsLeft = token ? 27 : 23;
+  let requestsLeft = deep ? 100 : token ? 27 : 23;
   const query = (from, to) => 'author:' + login + ' author-date:' + from + '..' + to + ' is:public';
   const fetchWindow = (window, page) => search(github, 'commits', query(window.from, window.to), page, searchPageSize, token);
   const isoDate = time => new Date(time).toISOString().slice(0, 10);
@@ -20,6 +20,7 @@ async function collectCommits(github, login, year, first, token) {
   if (first.total_count > searchResultLimit) {
     const quarters = [0, 3, 6, 9].map(start => window(start, start + 3));
     const load = async ranges => {
+      signal?.throwIfAborted();
       requestsLeft -= ranges.length;
       const results = await Promise.allSettled(ranges.map(range => fetchWindow(range, 1)));
       return results.flatMap((result, index) => {
@@ -41,6 +42,18 @@ async function collectCommits(github, login, year, first, token) {
         windows.splice(windows.indexOf(range), 1, ...narrower);
       }
     }
+    if (deep) {
+      const day = 86400000;
+      for (let index = 0; index < windows.length && requestsLeft >= 2; index++) {
+        const range = windows[index];
+        const start = Date.parse(range.from);
+        const end = Date.parse(range.to);
+        if (range.result.total_count <= searchResultLimit || start === end) continue;
+        const split = start + Math.floor((end - start) / day / 2) * day;
+        const narrower = await load([{from: range.from, to: isoDate(split)}, {from: isoDate(split + day), to: range.to}]);
+        if (narrower.length === 2) windows.splice(index--, 1, ...narrower);
+      }
+    }
   }
 
   // Fetch one additional page per window per round so late quarters get coverage too.
@@ -51,6 +64,7 @@ async function collectCommits(github, login, year, first, token) {
     const scheduled = pending.slice(0, requestsLeft);
     requestsLeft -= scheduled.length;
     for (let index = 0; index < scheduled.length; index += 3) {
+      signal?.throwIfAborted();
       const batch = await Promise.allSettled(scheduled.slice(index, index + 3).map(range => fetchWindow(range, page)));
       for (const result of batch) {
         if (result.status === 'rejected') {
@@ -110,7 +124,7 @@ async function scanSource(github, source, login, year, token) {
   return status;
 }
 
-export async function recap(github, username, year, token, sources = []) {
+export async function recap(github, username, year, token, sources = [], options = {}) {
   const user = await github('/users/' + username, token);
   const range = year + '-01-01..' + year + '-12-31';
   const query = 'author:' + user.login + ' author-date:' + range + ' is:public';
@@ -123,9 +137,11 @@ export async function recap(github, username, year, token, sources = []) {
     search(github, 'issues', 'author:' + user.login + ' is:pr is:public created:' + range, 1, 1, token).catch(() => null),
     github('/users/' + user.login + '/repos?sort=pushed&per_page=100', token).catch(() => []),
   ]);
-  const {commits, limited} = await collectCommits(github, user.login, year, first, token);
+  const {commits, limited} = await collectCommits(github, user.login, year, first, token, options);
+  options.signal?.throwIfAborted();
   const scans = [];
   for (let index = 0; index < sources.length; index += 2) {
+    options.signal?.throwIfAborted();
     const batch = sources.slice(index, index + 2);
     scans.push(...await Promise.all(batch.map(source => scanSource(github, source, user.login, year, token))));
   }

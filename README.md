@@ -22,8 +22,8 @@ A year of GitHub commits, pressed into a five-track mixtape.
 | --- | --- |
 | Cover | Your commit total, pull requests, and active days |
 | Peak Volume | Your busiest month, biggest day, and longest streak |
-| Tracklist | Repositories and dated commits, grouped by quarter |
-| Deep Cuts | Project languages and a sample of commit sizes |
+| Tracklist | Searchable repositories and dated commits, grouped by quarter |
+| Deep Cuts | Your most active project, languages, and a sample of commit sizes |
 | Liner Notes | Your own notes, a square cover PNG, and a Markdown tracklist |
 
 Enter a GitHub username and pick a year. Turn on the instrumental loop from the player and use the arrow keys or swipe to move between tracks.
@@ -70,7 +70,7 @@ The legacy Node OAuth App configuration still accepts `GITHUB_CLIENT_ID` and `GI
 <details>
 <summary>What the recap can see</summary>
 
-GitHub search covers indexed commits on public default branches. To fill gaps, add up to six public sources using `owner/repo` or `owner/repo@branch`. Private mixes add commits from the authorized repos’ default branches. The recap deduplicates by commit SHA, and the tracklist shows when a scan is incomplete or unavailable. Commit sizes are sampled and repository languages reflect available metadata.
+GitHub search covers indexed commits on public default branches. To fill gaps, add up to six public sources using `owner/repo` or `owner/repo@branch`. Private mixes add commits from the authorized repos’ default branches. The recap deduplicates by commit SHA, and the tracklist shows when a scan is incomplete or unavailable. On Pages, **Continue scan** reuses the loaded search pages and checks more date ranges if the first pass stopped early. Commit sizes are sampled and repository languages reflect available metadata.
 
 </details>
 

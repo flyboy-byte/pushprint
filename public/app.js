@@ -51,19 +51,26 @@ async function toggleSound() {
 
 window.addEventListener('pagehide', stopSound);
 
-async function publicGitHub(path, token) {
+async function publicGitHub(path, token, signal) {
   const response = await fetch('https://api.github.com' + path, {
     headers: {Accept: 'application/vnd.github+json', ...(token ? {Authorization: 'Bearer ' + token} : {})},
     credentials: 'omit',
     redirect: 'error',
-    signal: AbortSignal.timeout(12000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
   });
   if (response.ok) return response.json();
   if (response.status === 401) throw new Error('GitHub rejected the token. Check that it is valid and has not expired.');
   if (response.status === 409) throw Object.assign(new Error('That GitHub repository is empty.'), {status: 409});
   if (response.status === 404) throw Object.assign(new Error('That GitHub profile could not be found.'), {status: 404});
   if ([403, 429].includes(response.status)) {
-    throw Object.assign(new Error('GitHub is limiting public lookups. Try again later or play the sample mix.'), {status: response.status});
+    const retryAfter = Number(response.headers.get('Retry-After'));
+    const reset = response.headers.get('X-RateLimit-Remaining') === '0'
+      ? Number(response.headers.get('X-RateLimit-Reset')) * 1000 : 0;
+    const retryAt = Math.max(retryAfter > 0 ? Date.now() + retryAfter * 1000 : 0, reset) ||
+      (response.status === 429 ? Date.now() + 60000 : 0);
+    throw Object.assign(new Error('GitHub is limiting public lookups. Try again later or play the sample mix.'), {
+      status: response.status, retryAt,
+    });
   }
   throw new Error('GitHub could not load this recap. Try again shortly.');
 }
@@ -105,6 +112,10 @@ let ticket = 0;
 let lastYear = yearNow;
 let lastName = '';
 let lastSources = '';
+let activeLookup;
+let continuation;
+let scanFeedback = '';
+let repositoryFilter = '';
 let browserToken = null;
 let connectAttempt = 0;
 let privateRepos = [];
@@ -175,6 +186,10 @@ async function playPrivate() {
   const username = viewer.login;
   const id = ++ticket;
   const sources = privateRepos;
+  stopScan();
+  activeLookup = undefined;
+  scanFeedback = '';
+  repositoryFilter = '';
   data = null;
   step = 0;
   app.innerHTML = '<section class="state" role="status"><span class="spinner">' + icon('record',45) +
@@ -299,6 +314,95 @@ function sample() {
   navigate('sample', lastYear, true);
 }
 
+function githubForLookup(lookup, {signal, onWait} = {}) {
+  return async (path, token) => {
+    signal?.throwIfAborted();
+    const isSearch = path.startsWith('/search/');
+    if (isSearch && lookup.pages.has(path)) return lookup.pages.get(path);
+    const request = async () => {
+      try {
+        const payload = await publicGitHub(path, token, signal);
+        if (isSearch && !payload.incomplete_results) lookup.pages.set(path, payload);
+        return payload;
+      } catch (error) {
+        if (isSearch && error.retryAt) lookup.retryAt = Math.max(lookup.retryAt, error.retryAt);
+        throw error;
+      }
+    };
+    const waitForReset = async () => {
+      const delay = lookup.retryAt - Date.now();
+      if (delay <= 0 || delay > 65000) return false;
+      signal.throwIfAborted();
+      onWait();
+      await new Promise((resolve, reject) => {
+        const abort = () => {
+          clearTimeout(timer);
+          reject(signal.reason);
+        };
+        const timer = setTimeout(() => {
+          signal.removeEventListener('abort', abort);
+          resolve();
+        }, delay + 250);
+        signal.addEventListener('abort', abort, {once: true});
+      });
+      return true;
+    };
+    if (isSearch && signal) await waitForReset();
+    try {
+      return await request();
+    } catch (error) {
+      if (!isSearch || !signal || !error.retryAt || !await waitForReset()) throw error;
+      return request();
+    }
+  };
+}
+
+async function continueScan() {
+  if (!data || !activeLookup || continuation) return;
+  const previous = data;
+  const lookup = activeLookup;
+  const token = browserToken;
+  const controller = new AbortController();
+  const {signal} = controller;
+  continuation = controller;
+  scanFeedback = 'Scanning the remaining date ranges…';
+  render();
+  $('#continue-scan')?.focus({preventScroll: true});
+  try {
+    const github = githubForLookup(lookup, {
+      signal,
+      onWait: () => {
+        scanFeedback = 'Waiting for GitHub’s rate limit to reset. The scan will resume automatically.';
+        if ($('#scan-feedback')) $('#scan-feedback').textContent = scanFeedback;
+      },
+    });
+    const updated = await recap(github, previous.username, previous.year, token, parseSources(lastSources), {
+      deep: true, signal,
+    });
+    if (signal.aborted || data !== previous || token !== browserToken) return;
+    if (updated.scannedMatches >= previous.scannedMatches) {
+      data = updated;
+      lookup.data = updated;
+    }
+    const added = data.scannedMatches - previous.scannedMatches;
+    scanFeedback = added > 0 ? 'Loaded ' + number(added) + ' more search matches.' :
+      'GitHub returned no additional matches in this pass.';
+  } catch {
+    if (signal.aborted) return;
+    scanFeedback = 'The scan paused. Your previous results are still here.';
+  } finally {
+    if (continuation === controller) {
+      continuation = undefined;
+      render();
+    }
+  }
+}
+
+function stopScan() {
+  continuation?.abort();
+  continuation = undefined;
+}
+
 async function loadRecap(username, year, rawSources) {
   const sources = parseSources(rawSources);
   if (serverMode) {
@@ -310,16 +414,29 @@ async function loadRecap(username, year, rawSources) {
   const key = JSON.stringify([username.toLowerCase(), year, sources, viewer?.login]);
   const token = browserToken;
   const cached = publicCache.get(key);
-  if (cached && cached.expires > Date.now()) return cached.data;
-  const data = await recap(publicGitHub, username, year, token, sources);
+  if (cached && cached.expires > Date.now()) {
+    activeLookup = cached;
+    return cached.data;
+  }
+  const lookup = {pages: new Map(), retryAt: 0, expires: Date.now() + 300000};
+  activeLookup = lookup;
+  const data = await recap(githubForLookup(lookup), username, year, token, sources);
   if (token !== browserToken) return data;
-  if (publicCache.size >= 20) publicCache.delete(publicCache.keys().next().value);
-  publicCache.set(key, {data, expires: Date.now() + 300000});
+  for (const [cacheKey, entry] of publicCache) {
+    if (entry.expires < Date.now()) publicCache.delete(cacheKey);
+  }
+  if (publicCache.size >= 4) publicCache.delete(publicCache.keys().next().value);
+  lookup.data = data;
+  publicCache.set(key, lookup);
   return data;
 }
 
 async function route() {
   stopSound();
+  stopScan();
+  activeLookup = undefined;
+  scanFeedback = '';
+  repositoryFilter = '';
   const id = ++ticket;
   const params = new URLSearchParams(location.search);
   const username = serverMode ? location.pathname.match(/^\/recap\/([a-z\d-]+)\/?$/i)?.[1] : params.get('user');
@@ -390,13 +507,42 @@ function projectCommits(project) {
 }
 
 function tracklist() {
-  const firstActive = data.tracks.findIndex(track => track.total);
-  return data.tracks.map((track, i) => `<details class="track" ${i === firstActive ? 'open' : ''}>
-    <summary><span class="track-number">0${i+1}</span><div><strong>${quarterLabels[i]}</strong><span>${number(track.total)} commits · ${number(track.projects.length)} repositories</span></div><span class="track-toggle" aria-hidden="true">+</span></summary>
-    <div class="track-body">${track.projects.map((project, j) => `<details class="project" ${i === firstActive && j === 0 ? 'open' : ''}>
+  return data.tracks.map((track, i) => `<details class="track">
+    <summary><span class="track-number">0${i+1}</span><div><strong>${quarterLabels[i]}</strong><span class="track-count">${number(track.total)} commits · ${number(track.projects.length)} repositories</span></div><span class="track-toggle" aria-hidden="true">+</span></summary>
+    <div class="track-body">${track.projects.map((project, j) => `<details class="project" data-repo="${clean(project.name)}" data-count="${project.count}">
       <summary><strong>${clean(project.name)}</strong><span>${number(project.count)} commits</span></summary>
-      <div class="project-body" data-quarter="${i}" data-project="${j}">${i === firstActive && j === 0 ? projectCommits(project) : ''}</div>
+      <div class="project-body" data-quarter="${i}" data-project="${j}"></div>
     </details>`).join('') || '<p>No commits found in this quarter.</p>'}</div></details>`).join('');
+}
+
+function filterTracklist() {
+  const search = repositoryFilter.trim().toLowerCase();
+  let visibleQuarters = 0;
+  for (const quarter of app.querySelectorAll('.track')) {
+    let repositories = 0;
+    let commits = 0;
+    for (const project of quarter.querySelectorAll('.project')) {
+      const match = project.dataset.repo.toLowerCase().includes(search);
+      project.hidden = !match;
+      if (match) {
+        repositories++;
+        commits += Number(project.dataset.count);
+      }
+    }
+    quarter.hidden = Boolean(search && !repositories);
+    if (!quarter.hidden) visibleQuarters++;
+    quarter.querySelector('.track-count').textContent = number(commits) + ' commits · ' + number(repositories) +
+      (repositories === 1 ? ' repository' : ' repositories');
+  }
+  $('#track-empty').hidden = visibleQuarters > 0;
+}
+
+function standoutProject() {
+  const totals = new Map();
+  for (const track of data.tracks) {
+    for (const project of track.projects) totals.set(project.name, (totals.get(project.name) || 0) + project.count);
+  }
+  return [...totals].sort(([nameA, countA], [nameB, countB]) => countB - countA || nameA.localeCompare(nameB))[0];
 }
 
 function render() {
@@ -405,11 +551,15 @@ function render() {
   const loudest = monthly.indexOf(max);
   const languages = Object.entries(data.languages).sort((a,b) => b[1] - a[1]);
   const sizes = data.sizes.reduce((sum, count) => sum + count, 0);
+  const standout = step === 3 ? standoutProject() : null;
   const subtitle = data.demo ? 'SAMPLE MIX' : data.privateMix ? 'PRIVATE MIX · @' + data.username : '@' + data.username;
-  const coverage = !data.demo && (step === 2 || data.limited) ? `<aside class="data-note" aria-label="Commit coverage">
+  const coverage = !data.demo && (step === 2 || data.limited || scanFeedback) ? `<aside class="data-note" aria-label="Commit coverage">
     <p>${data.searchUnavailable ? 'GitHub search was unavailable. The recap uses the selected repositories and branches.' :
       'Loaded ' + number(data.scannedMatches) + ' of ' + number(data.searchMatches) + ' GitHub search matches. Search covers indexed public default branches.'}
       ${data.added ? 'Direct scans added ' + number(data.added) + ' unique commits.' : ''} Each commit hash counts once.</p>
+    ${!serverMode && !data.privateMix && activeLookup && (data.scannedMatches < data.searchMatches || continuation)
+      ? '<button type="button" id="continue-scan" class="text-button">' + (continuation ? 'Stop scan' : 'Continue scan') + '</button>' : ''}
+    ${scanFeedback ? '<p id="scan-feedback" role="status">' + clean(scanFeedback) + '</p>' : ''}
     ${step === 2 && data.sources?.length ? '<ul>' + data.sources.map(source => '<li>' + clean(source.source) + ' · ' + ({complete:'Scanned', partial:'Partial scan', unavailable:'Unavailable'}[source.state]) + (source.state === 'unavailable' ? '' : ' · ' + number(source.commitCount) + ' commits found') + '</li>').join('') + '</ul>' : ''}
   </aside>` : '';
   const pages = [
@@ -417,8 +567,8 @@ function render() {
     () => `<div class="eyebrow">PEAK VOLUME</div><h1>${max ? new Date(Date.UTC(2025,loudest,1)).toLocaleString('en',{month:'long',timeZone:'UTC'}) + ' was loud.' : 'A quiet year.'}</h1><p>${max ? number(max) + (data.limited ? ' commits found in the busiest month of this sample.' : ' commits in your busiest month.') : 'No public commits surfaced for this year.'}</p>
       <div class="bars" aria-label="Monthly commits">${monthly.map((amount,i) => `<div title="${months[i]}: ${amount} commits"><span class="bar ${max && amount === max ? 'peak' : ''}" style="--height:${max ? amount / max * 100 : 0}%"></span><span>${months[i]}</span></div>`).join('')}</div>
       ${stats([[active,'Active days'],[streak,'Longest streak (days)'],[peak?.[1] ?? 0,peak ? 'Commits on ' + date(peak[0]) : 'Peak day']])}`,
-    () => `<div class="eyebrow">QUARTERLY TRACKLIST</div><h1>What you shipped.</h1><p>${data.demo ? 'Open a repository to see its dated commits.' : number(data.repositoryCount) + (data.privateMix ? ' repositories found. Open any repository' : ' public repositories found. Open any repository') + ' to see its dated commits.'}</p><div class="tracklist">${tracklist()}</div>`,
-    () => `<div class="eyebrow">DEEP CUTS</div><h1>Behind the mix.</h1><div class="detail-grid"><section><h2>Project languages</h2><p>Primary languages of contributing repositories with available metadata.</p>${languages.length ? languages.map(([name,count]) => `<div class="meter"><span>${clean(name)}</span><i style="--fill:${count / languages[0][1] * 100}%"></i><b>${count}</b></div>`).join('') : '<p>No matching repository languages found.</p>'}</section><section><h2>Commit sizes</h2><p>${sizes ? 'A sample of ' + sizes + ' commits, grouped by lines changed.' : 'Commit sizes are unavailable for this mix.'}</p>${sizes ? data.sizes.map((count,i) => `<div class="meter"><span>${['Under 50','50–249','250+'][i]}</span><i style="--fill:${count / sizes * 100}%"></i><b>${count}</b></div>`).join('') : ''}</section></div>`,
+    () => `<div class="eyebrow">QUARTERLY TRACKLIST</div><h1>What you shipped.</h1><p>${data.demo ? 'Open a repository to see its dated commits.' : number(data.repositoryCount) + (data.privateMix ? ' repositories found. Open any repository' : ' public repositories found. Open any repository') + ' to see its dated commits.'}</p><div class="repo-filter"><label for="repo-filter">Find a repository</label><input type="search" id="repo-filter" value="${clean(repositoryFilter)}" placeholder="Search by repo or owner"></div><div class="tracklist">${tracklist()}</div><p id="track-empty" role="status" hidden>No matching repositories.</p>`,
+    () => `<div class="eyebrow">DEEP CUTS</div><h1>Behind the mix.</h1>${standout ? `<div class="standout"><span>${data.limited ? 'TOP PROJECT IN THIS SCAN' : 'TOP PROJECT'}</span><strong>${clean(standout[0])}</strong><span>${number(standout[1])} commits</span></div>` : ''}<div class="detail-grid"><section><h2>Project languages</h2><p>Primary languages of contributing repositories with available metadata.</p>${languages.length ? languages.map(([name,count]) => `<div class="meter"><span>${clean(name)}</span><i style="--fill:${count / languages[0][1] * 100}%"></i><b>${count}</b></div>`).join('') : '<p>No matching repository languages found.</p>'}</section><section><h2>Commit sizes</h2><p>${sizes ? 'A sample of ' + sizes + ' commits, grouped by lines changed.' : 'Commit sizes are unavailable for this mix.'}</p>${sizes ? data.sizes.map((count,i) => `<div class="meter"><span>${['Under 50','50–249','250+'][i]}</span><i style="--fill:${count / sizes * 100}%"></i><b>${count}</b></div>`).join('') : ''}</section></div>`,
     () => data.privateMix ? `<div class="eyebrow">PRIVATE SESSION</div><h1>For your ears only.</h1><p>This mix includes private repository activity. View it in this tab, or go back and play the public mix to export a cover or tracklist.</p><a class="outline" href="./">Back to public recaps</a>` : `<div class="eyebrow">LINER NOTES</div><h1>Drop your cover.</h1><div class="share-grid"><div class="share-card"><span>PUSHPRINT RECORDS <b>${data.year}</b></span><strong>@${clean(data.username)}</strong><p>${number(data.commits)} commits · ${number(streak)} day streak</p><span>${clean(languages.slice(0,3).map(([name]) => name).join(' / ') || 'PUBLIC GITHUB MIX')}</span></div><div><label for="notes">Add your own liner notes</label><textarea id="notes" maxlength="1200" rows="4" placeholder="What are you proudest of shipping?">${clean(notes[0])}</textarea><div class="share-actions"><button class="primary" id="download">${icon('download')} Cover PNG</button><button class="outline" id="markdown">Notes .md</button><button class="text-button" id="copy">Copy recap link ${icon('external',13)}</button></div><p id="status" role="status"></p></div></div>`,
   ];
   app.innerHTML = `<section class="player theme-${step}" aria-label="Recap player">
@@ -429,6 +579,20 @@ function render() {
   </section>`;
   updateSoundButton();
   $('#soundtrack').onclick = toggleSound;
+  if ($('#continue-scan')) $('#continue-scan').onclick = () => {
+    if (!continuation) return continueScan();
+    stopScan();
+    scanFeedback = 'Scan stopped. Your previous results are still here.';
+    render();
+  };
+  const repoFilter = $('#repo-filter');
+  if (repoFilter) {
+    repoFilter.oninput = event => {
+      repositoryFilter = event.target.value;
+      filterTracklist();
+    };
+    filterTracklist();
+  }
   document.querySelectorAll('[data-step]').forEach(button => button.onclick = () => move(Number(button.dataset.step)));
   app.querySelectorAll('.project').forEach(project => project.addEventListener('toggle', () => {
     if (!project.open) return;
@@ -546,7 +710,10 @@ app.addEventListener('touchend', event => {
 }, {passive:true});
 $('#header-demo').onclick = sample;
 function updateConnection(prefill = false) {
-  $('#connect').textContent = viewer ? 'Disconnect @' + viewer.login : 'Connect GitHub';
+  const connect = $('#connect');
+  connect.textContent = viewer ? 'Disconnect' : 'Connect GitHub';
+  connect.setAttribute('aria-label', viewer ? 'Disconnect @' + viewer.login : 'Connect GitHub');
+  connect.title = viewer ? 'Disconnect @' + viewer.login : 'Connect GitHub';
   if (viewer && $('#username') && (prefill || !$('#username').value)) {
     lastName = viewer.login;
     $('#username').value = viewer.login;
