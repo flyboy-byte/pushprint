@@ -73,6 +73,8 @@ The owner clarified that these are references for improvements to Pushprint. Kee
 
 ## Open work
 
+- The [2026 recap discrepancy log](RECAP-DISCREPANCIES.md) records the signed-in mobile report and the separate public-card comparison.
+
 1. Try a private mix with a real token, and have a second account try it.
 2. Full-year commit data for visitors without a token.
 3. Try the story export, share button and profile count lines in a real browser.
