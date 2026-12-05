@@ -2,7 +2,7 @@
 
 ## Current state
 
-2026-12-04: `main` has the one-run mix (not yet a tagged release). A push updates GitHub Pages; **the hosted server still runs v1.3.0** and needs a 1.4.0 release and redeploy to get any of it.
+Last deployment verified: 2026-12-04, v1.4.0, on both the hosted server and GitHub Pages. The release archive passed its checksum and all 24 tests on the server; `/opt/pushprint` links to `/opt/pushprint-server-v1.4.0`, and v1.3.0 stays for rollback. Checked over HTTPS: health, new modules and beats, signed-out private access refused, all card styles with real figures, and 16 sample slides in three pressings with saves producing files. The first card request answers "Pressing this record". Two builds of the same account can differ by a few commits (GitHub search); the card takes the latest.
 
 - Order: cover, opening track, peak volume, peak week, peak day, signature day, weekend sessions, on repeat, comeback, tracklist, heavy rotation, what you opened, deep cuts, gold record, year pressed, listener type, liner notes. Empty moments are left out. B-sides no longer exist as a section.
 - `public/bsides.js` draws the slides; `words.js` wording and eight listener types; `pressings.js` four looks; `profile-cards.js` four README card styles; `scripts/beats.js` the three new loops (the owner heard and liked them).
@@ -11,7 +11,7 @@
 - Profile cards use the anonymous full recap. Server: summary kept six hours, stale served while rebuilding, one build at a time, 20 an hour, memory only.
 - Pages deploy of `a87d3d9` verified: new modules and beats served, 16 sample slides in three pressings with no script errors, story, all-cards and single saves produce files, and the profile card built from live GitHub (2,653 commits, 143 days for flyboy-byte 2026).
 - Verified by the owner on v1.3.0 with a real account: sign-in and a private mix.
-- Not verified: anything new on a real phone; saving from a real private mix; new cards against live GitHub on the server; loop seams; the '70s and Photocopy headline fonts (system fonts, vary by device); second account; native share.
+- Not verified: anything new on a real phone; saving from a real private mix; loop seams; the '70s and Photocopy headline fonts (system fonts, vary by device); second account; native share.
 - Listener-type and wording thresholds are Claude's guesses, not the owner's.
 
 Sections below are history; where they mention B-sides, five tracks or private mixes that cannot be saved, this section wins.
