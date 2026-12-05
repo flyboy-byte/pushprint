@@ -9,6 +9,7 @@
 - Private mixes save and share like public ones (owner's decision). Private notes are not stored; share links and cards stay public.
 - Layout: the player is one size on every slide; picture cards are sized from the slide's room with container units; desktop puts buttons beside the card.
 - Profile cards use the anonymous full recap. Server: summary kept six hours, stale served while rebuilding, one build at a time, 20 an hour, memory only.
+- Pages deploy of `a87d3d9` verified: new modules and beats served, 16 sample slides in three pressings with no script errors, story, all-cards and single saves produce files, and the profile card built from live GitHub (2,653 commits, 143 days for flyboy-byte 2026).
 - Verified by the owner on v1.3.0 with a real account: sign-in and a private mix.
 - Not verified: anything new on a real phone; saving from a real private mix; new cards against live GitHub on the server; loop seams; the '70s and Photocopy headline fonts (system fonts, vary by device); second account; native share.
 - Listener-type and wording thresholds are Claude's guesses, not the owner's.
