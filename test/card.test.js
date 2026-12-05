@@ -1,26 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {publicWidgetFigures, renderBadge, renderCard} from '../lib/card.js';
+import {publicWidgetFigures, renderBadge} from '../lib/card.js';
+import {cardStyles, profileCard, summarize} from '../public/profile-cards.js';
 
-test('the cover is self-contained in both themes and escapes the login', () => {
-  const info = {login: 'a<b', year: 2026, figures: {commitMatches: 1234, prs: 50}};
-  for (const theme of ['dark', 'light']) {
-    const svg = renderCard(info, {theme, cover: 'dGVzdA=='});
-    assert.match(svg, new RegExp(theme === 'dark' ? '#19171d' : '#f8f7f2'));
-    assert.match(svg, /data:image\/webp;base64,dGVzdA==/);
-    assert.match(svg, /1,234/);
-    assert.match(svg, /a&lt;b/);
-    assert.doesNotMatch(svg, /<script|href="https?:/);
+const mix = {commits: 1234, prs: 50, days: {'2026-01-05': 1000, '2026-01-06': 234},
+  tracks: [{projects: [{name: 'alex/<tool>', count: 1234}]}]};
+
+test('every card style is self-contained in both themes and escapes names', () => {
+  const summary = summarize(mix);
+  assert.equal(summary.streak, 2);
+  assert.equal(summary.months[0], 1234);
+  for (const [style] of cardStyles) {
+    for (const theme of ['dark', 'light']) {
+      const svg = profileCard({login: 'a<b', year: 2026, summary}, {style, theme, cover: 'dGVzdA=='});
+      assert.match(svg, new RegExp(theme === 'dark' ? '#19171d' : '#f8f7f2'));
+      assert.match(svg, /a&lt;b/);
+      assert.doesNotMatch(svg, /<script|href="https?:|<tool>|NaN|undefined|Infinity/);
+    }
   }
+  assert.match(profileCard({login: 'alex', year: 2026, summary}), /1,234/);
 });
 
-test('unavailable counts stay blank and legitimate zeroes render', () => {
-  const empty = renderCard({login: 'alex', year: 2026, figures: null});
-  assert.match(empty, /PRESS PLAY TO EXPLORE/);
-  assert.doesNotMatch(empty, /COMMIT MATCHES|NaN|undefined/);
-  const zero = renderCard({login: 'alex', year: 2026, figures: {prs: 0}});
-  assert.match(zero, />0</);
-  assert.match(zero, /PUBLIC PRS OPENED/);
+test('empty years and missing figures render without made-up numbers', () => {
+  const none = profileCard({login: 'alex', year: 2026, summary: null});
+  assert.match(none, /PRESS PLAY TO EXPLORE/);
+  assert.match(profileCard({login: 'alex', year: 2026, summary: null, building: true}), /Pressing this record/);
+  for (const [style] of cardStyles) {
+    const empty = profileCard({login: 'alex', year: 2026, summary: summarize({commits: 0, prs: null, days: {}, tracks: []})}, {style});
+    assert.doesNotMatch(empty, /NaN|undefined|Infinity/);
+  }
   assert.match(renderBadge({login: 'alex', year: 2026, prs: 1234}), /2026 \/ 1,234 PUBLIC PRS/);
 });
 

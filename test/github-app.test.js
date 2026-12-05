@@ -202,16 +202,20 @@ test('GitHub App OAuth verifies PKCE and limits private recaps to the authorized
 
 test('cards and badges work for any account and never show private repo names', async t => {
   const request = await start(t, 31921, {GITHUB_TOKEN: 'server-token'});
-  const card = await request('/card/alex.svg');
+  const card = await request('/card/flyboy-byte.svg');
   assert.equal(card.status, 200);
   assert.match(card.headers.get('content-type'), /^image\/svg\+xml/);
   assert.match(card.headers.get('content-security-policy'), /default-src 'none'/);
   const svg = await card.text();
-  assert.match(svg, />96</);
-  assert.match(svg, /PUBLIC COMMIT MATCHES/);
+  assert.match(svg, /ACTIVE DAYS/);
   assert.match(svg, /data:image\/webp;base64,/);
-  assert.doesNotMatch(svg, /secret-plans|CONTRIBUTIONS|>42</);
-  assert.match(await request('/card/alex.svg?theme=light').then(response => response.text()), /#f8f7f2/);
+  assert.doesNotMatch(svg, /secret-plans|hidden-project|CONTRIBUTIONS|>42</);
+  assert.match(await request('/card/flyboy-byte.svg?theme=light').then(response => response.text()), /#f8f7f2/);
+  for (const style of ['year', 'week', 'tracks', 'constructor']) {
+    const styled = await request('/card/flyboy-byte.svg?style=' + style);
+    assert.equal(styled.status, 200);
+    assert.doesNotMatch(await styled.text(), /hidden-project|undefined|NaN/);
+  }
   assert.match(await request('/badge/alex.svg').then(response => response.text()), /7 PUBLIC PRS/);
   assert.match(await request('/card/nobody.svg').then(response => response.text()), /PRESS PLAY TO EXPLORE/);
   assert.equal((await request('/card/not_a%20name.svg')).status, 404);

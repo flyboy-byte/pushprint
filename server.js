@@ -2,7 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { parseSources, recap } from './public/github-recap.js';
-import { publicWidgetFigures, renderBadge, renderCard } from './lib/card.js';
+import { publicWidgetFigures, renderBadge } from './lib/card.js';
+import { profileCard, summarize } from './public/profile-cards.js';
 
 const currentYear = new Date().getUTCFullYear();
 const sessions = new Map();
@@ -46,6 +47,13 @@ let publicBuilds = {start: 0, used: 0};
 let activePublic = 0;
 let activeMixes = 0;
 const maxFigures = 2000;
+// Cards keep only a small summary per account. They build one at a time, on their own hourly budget,
+// so image requests cannot use up the visitors' share.
+const summaries = new Map();
+const cardBuildsPerHour = 20;
+const cardWait = Number(process.env.PUSHPRINT_CARD_WAIT_MS) || 3000;
+let cardBuilds = {start: 0, used: 0};
+let cardBuilding = false;
 const lookupsPerMinute = 12;
 let lookupWindow = {start: 0, used: 0};
 const fonts = {
@@ -72,7 +80,7 @@ function cleanup(map) {
 }
 
 const assets = new Map([
-  ['/beat.mp3', 'audio/mpeg'], ['/cover.webp', 'image/webp'], ['/og.png', 'image/png'], ['/sample.json', 'application/json'], ['/app.js', 'text/javascript'], ['/bsides.js', 'text/javascript'], ['/github-recap.js', 'text/javascript'], ['/style.css', 'text/css'],
+  ['/beat.mp3', 'audio/mpeg'], ['/cover.webp', 'image/webp'], ['/og.png', 'image/png'], ['/sample.json', 'application/json'], ['/app.js', 'text/javascript'], ['/bsides.js', 'text/javascript'], ['/profile-cards.js', 'text/javascript'], ['/pressings.js', 'text/javascript'], ['/words.js', 'text/javascript'], ['/github-recap.js', 'text/javascript'], ['/style.css', 'text/css'],
   ['/space.woff2', 'font/woff2'], ['/mono.woff2', 'font/woff2'],
 ]);
 
@@ -159,6 +167,41 @@ async function buildMix(viewer, build) {
     if (viewer) viewer.building = false;
     else activePublic--;
   }
+}
+
+function keepSummary(login, year, mix) {
+  const key = login.toLowerCase() + ':' + year;
+  if (!summaries.has(key) && summaries.size >= maxFigures) summaries.delete(summaries.keys().next().value);
+  summaries.set(key, {expires: Date.now() + 6 * 3600000, summary: summarize(mix)});
+}
+
+// An old summary is served while a new one is built. A first request waits briefly, then says it is pressing.
+async function cardSummary(login, year) {
+  const key = login.toLowerCase() + ':' + year;
+  const known = summaries.get(key);
+  const token = process.env.GITHUB_TOKEN;
+  if (known?.expires > Date.now()) return known;
+  if (!token) return {summary: null};
+  if (Date.now() - cardBuilds.start > 3600000) cardBuilds = {start: Date.now(), used: 0};
+  if (cardBuilding || cardBuilds.used >= cardBuildsPerHour) return known || {summary: null, pressing: true};
+  cardBuilding = true;
+  cardBuilds.used++;
+  const build = buildMix(undefined, () => recap(github, login, year, token, [], {deep: true, exposeProfileCounts: false}))
+    .then(mix => {
+      keepSummary(login, year, mix);
+      return summaries.get(key);
+    })
+    .catch(error => {
+      // Remember a failure for a while, so a missing account is not rebuilt on every view.
+      const entry = {expires: Date.now() + 600000, summary: known?.summary ?? null};
+      if (error.status !== 429) summaries.set(key, entry);
+      return entry;
+    })
+    .finally(() => { cardBuilding = false; });
+  if (known?.summary) return known;
+  let timer;
+  const slow = new Promise(resolve => { timer = setTimeout(resolve, cardWait, {summary: null, pressing: true}); });
+  return Promise.race([build, slow]).finally(() => clearTimeout(timer));
 }
 
 // Revoking is best effort: the session is already gone if GitHub cannot be reached.
@@ -303,13 +346,16 @@ async function handle(request, response) {
           }
         }
         if (mixCache.size >= maxMixes) mixCache.delete(mixCache.keys().next().value);
-        const data = buildMix(viewer, () => {
+        const data = buildMix(viewer, async () => {
           if (!viewer) publicBuilds.used++;
-          return recap(github, username, year, token, sources, {
+          const mix = await recap(github, username, year, token, sources, {
             deep: true, exposeProfileCounts: !!viewer,
             publicPullsFallback: viewer && process.env.GITHUB_TOKEN && viewer.token !== process.env.GITHUB_TOKEN
               ? path => github(path) : undefined,
           });
+          // A plain public mix is what the card shows, so the two agree. Visitors' own tokens never feed cards.
+          if (!viewer && !sources.length) keepSummary(username, year, mix);
+          return mix;
         });
         entry = {expires: Date.now() + (viewer ? 600000 : 6 * 3600000), data};
         mixCache.set(key, entry);
@@ -379,11 +425,22 @@ async function handle(request, response) {
       response.writeHead(404).end('Not found');
       return;
     }
-    const figures = await figuresFor(login, year);
-    const svg = kind === 'card'
-      ? renderCard({login, year, figures}, {theme: url.searchParams.get('theme') === 'light' ? 'light' : 'dark', fonts, cover})
-      : renderBadge({login, year, prs: figures?.prs});
-    response.writeHead(200, {...svgHeaders, 'Cache-Control': 'public, max-age=' + (figures ? 3600 : 300)}).end(svg);
+    let svg;
+    let age;
+    if (kind === 'card') {
+      const {summary, pressing} = await cardSummary(login, year);
+      svg = profileCard({login, year, summary, building: pressing}, {
+        style: url.searchParams.get('style') || 'record',
+        pressing: url.searchParams.get('pressing') || 'original',
+        theme: url.searchParams.get('theme') === 'light' ? 'light' : 'dark', fonts, cover,
+      });
+      age = summary ? 3600 : pressing ? 60 : 300;
+    } else {
+      const figures = await figuresFor(login, year);
+      svg = renderBadge({login, year, prs: figures?.prs});
+      age = figures ? 3600 : 300;
+    }
+    response.writeHead(200, {...svgHeaders, 'Cache-Control': 'public, max-age=' + age}).end(svg);
     return;
   }
   const entry = assets.has(url.pathname) ? [url.pathname, assets.get(url.pathname)]
@@ -406,8 +463,8 @@ async function handle(request, response) {
       if (named) {
         html = html.replace('<meta property="og:title" content="Pushprint — Your code. On record.">',
           '<meta property="og:title" content="@' + named + ' on record · Pushprint">')
-          .replace('<meta property="og:description" content="A year of GitHub commits, pressed into a five-track mixtape.">',
-            '<meta property="og:description" content="Play @' + named + '’s year of GitHub commits as a five-track mixtape.">');
+          .replace('<meta property="og:description" content="A year of GitHub commits, pressed into a mixtape.">',
+            '<meta property="og:description" content="Play @' + named + '’s year of GitHub commits as a mixtape.">');
       }
       body = html;
     }

@@ -8,6 +8,22 @@ Last deployment verified: 2026-12-04, v1.3.0.
 - Hosted: GitHub App sign-in open to anyone, private mixes, full public mixes with or without sign-in, `/card` and `/badge` for any account. The sample is a real torvalds 2026 snapshot.
 - Not yet verified with a real account: sign-in, repo installation, private mix, disconnect, a second account. Nor the native share button on a phone.
 
+## Pressings, listener types and wording (2026-12-04, committed locally, not shipped)
+
+Owner asked for all three. `public/pressings.js`: Original, '70s vinyl, '80s tape, Photocopy; chosen on the cover, remembered in localStorage, also `?pressing=` on links and card URLs. `public/words.js`: lines by size of year (two per size, stable per username) and eight listener types, first match wins. The '70s and Photocopy headline fonts are system fonts, so they vary by device. Owner has not seen these yet.
+
+## One run (2026-12-04, not yet released)
+
+B-sides are gone as a section. Order: cover, opening track, peak volume, peak week, peak day, signature day, weekend sessions, on repeat, comeback, tracklist, heavy rotation, what you opened, deep cuts, gold record, year pressed, liner notes. The set follows the owner's GitLab rewind reference (2026-12-04), in Pushprint's own record artwork. `moments()` in `public/bsides.js` builds the picture slides and leaves out any with nothing to say. The old Peak Volume page and Deep Cuts' top-project box are gone. Older sections below that mention B-sides or five tracks are history.
+
+## One mix, two sources (2026-12-04, not yet released)
+
+Owner's direction: less separation between public and private, and private mixes save and share. The cover has a Public / With private switch, the locked ending is gone, and every export works in both. Private notes are not written to browser storage; the share link is always the public one. Not tried with a real private mix yet.
+
+## Profile cards (2026-12-04, not yet released)
+
+`public/profile-cards.js` draws four styles (record, year, week, tracks) for the server, the Pages build and the in-app preview, from the same figures as an anonymous full mix. This replaces the old card of search-match counts. The server keeps a summary per account for six hours, serves a stale one while rebuilding, builds one card at a time, at most 20 an hour, and answers "Pressing this record" if a first build takes over 3 s. Summaries are in memory, so a restart empties them. A signed-in mix uses the visitor's token and can differ a little from the card. The server needs redeploying with `lib/` and `public/`. Not yet run against real GitHub, on the server or in the Pages build.
+
 ## B-sides (v1.1.0, 2026-12-04)
 
 `public/bsides.js` picks the cards (opening track, peak week, signature day, comeback, gold record, year grooves) and draws them on one canvas, used for both the slide and the saved picture. A card with nothing to say is left out. Idea from a friend's GitLab rewind. Owner's direction (2026-12-04): halfway between that and the earlier Pushprint look, neither copied; the point is to look cool for the few times anyone uses it. Each card has its own record object and a box of facts, and the cover and story exports are drawn by the same `drawCard()`. Private mixes show them without saving.
@@ -69,7 +85,7 @@ The owner clarified that these are references for improvements to Pushprint. Kee
 
 **Node with a GitHub App.** `/auth/login` creates a short-lived state and PKCE verifier. The callback checks state, then submits the code and PKCE verifier to GitHub from the server and verifies the returned identity. The browser gets an opaque session cookie. Sessions are kept in process memory and expire within eight hours or when the server restarts. `/api/private` requires the configured owner and an App session. The server rechecks accessible installations and repos before scanning, and returns private responses with `Cache-Control: no-store`. The legacy OAuth App settings only sign a visitor in.
 
-**Public widgets.** Node serves the multi-theme card and compact badge per account. Pages also generates static variants for the repository owner. Both render from public REST counts. The card shares the player’s cover art, and its commit-match count is distinct from the deduplicated mix total.
+**Public widgets.** Node serves the multi-theme card and compact badge per account. Pages also generates static variants for the repository owner. Both render from public REST counts. The cards use the mix’s deduplicated public figures.
 
 ## What has been verified
 

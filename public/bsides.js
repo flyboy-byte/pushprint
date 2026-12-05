@@ -1,10 +1,15 @@
-// B-sides: one moment from the year per card. bsides() decides what to say; drawCard() presses it.
+// The mix's picture slides: one moment from the year each. moments() decides what to say; drawCard() presses it.
 // The same canvas is the slide and the saved picture, so the two cannot drift apart.
+
+import { pressingId, pressings } from './pressings.js';
+import { say, types } from './words.js';
 
 const DAY = 86400000;
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const marks = [100, 250, 500, 1000, 2500, 5000, 10000, 25000];
-const inks = {ink: '#19171d', paper: '#f7f6f0', lav: '#c8b7fa', lime: '#ddf681', orange: '#ff8b6a', cream: '#f7ebcc'};
+// The palette of the picture being drawn; drawCard() sets it from the pressing.
+const inks = {...pressings.original.inks};
+let look = pressings.original;
 
 const day = time => new Date(time).toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'});
 const count = (value, word) => value.toLocaleString('en-US') + ' ' + word + (value === 1 ? '' : 's');
@@ -23,7 +28,7 @@ export function opening(tracks) {
   return first;
 }
 
-export function bsides({days, tracks, opener}) {
+export function moments({days, tracks, opener, prs, username = ''}) {
   const entries = Object.entries(days).map(([date, amount]) => [Date.parse(date), amount]).sort((a, b) => a[0] - b[0]);
   if (!entries.length) return [];
   const cards = [];
@@ -31,7 +36,7 @@ export function bsides({days, tracks, opener}) {
   const first = opener || opening(tracks);
   if (first) {
     cards.push({id: 'opener', label: 'Opening track', color: 'orange', headline: first.title,
-      line: 'The first thing you put on record.',
+      line: say('opener', 0, username),
       rows: [['Pressed', day(Date.parse(first.date))], ['Repository', first.repo]]});
   }
 
@@ -44,22 +49,56 @@ export function bsides({days, tracks, opener}) {
   }
   const total = values => values.reduce((sum, value) => sum + value, 0);
   const [monday, week] = [...weeks].sort((a, b) => total(b[1]) - total(a[1]) || a[0] - b[0])[0];
-  cards.push({id: 'week', label: 'Peak week', color: 'lime', headline: 'Week of ' + day(monday),
-    line: count(total(week), 'commit') + ' in seven days.', bars: week, names: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
-    rows: [['Days with commits', String(week.filter(Boolean).length)], ['Biggest day', count(Math.max(...week), 'commit')]]});
+  const months = Array(12).fill(0);
+  for (const [time, amount] of entries) months[new Date(time).getUTCMonth()] += amount;
+  const loudest = months.indexOf(Math.max(...months));
+  const biggest = entries.reduce((top, entry) => entry[1] > top[1] ? entry : top);
+  const monthName = new Date(Date.UTC(2025, loudest, 1)).toLocaleDateString('en-US', {month: 'long', timeZone: 'UTC'});
+  cards.push({id: 'volume', label: 'Peak volume', color: 'lime', headline: monthName + ' was loud.',
+    line: count(months[loudest], 'commit') + '. ' + say('volume', months[loudest], username), bars: months, names: [...'JFMAMJJASOND'],
+    rows: [['That month', Math.round(months[loudest] / total(months) * 100) + '% of the year'], ['Active days', entries.length.toLocaleString('en-US')]]});
+
+  cards.push({id: 'week', label: 'Peak week', color: 'cream', headline: 'Week of ' + day(monday),
+    line: count(total(week), 'commit') + (monday + 7 * DAY > Date.now() ? ' so far. This week is still playing.' : '. ' + say('week', total(week), username)),
+    bars: week, names: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
+    rows: [['Days with commits', String(week.filter(Boolean).length)], ['Daily average', String(Math.round(total(week) / week.filter(Boolean).length))]]});
+
+  cards.push({id: 'day', label: 'Peak day', color: 'orange', headline: day(biggest[0]) + '.',
+    line: say('day', biggest[1], username), single: biggest[1],
+    rows: [['Day of the week', weekdays[new Date(biggest[0]).getUTCDay()]], ['Typical active day', count(Math.round(total(months) / entries.length), 'commit')]]});
+
+  let run = 0;
+  let best = [0, 0];
+  for (let index = 0; index < entries.length; index++) {
+    run = index && entries[index][0] - entries[index - 1][0] === DAY ? run + 1 : 1;
+    if (run > best[0]) best = [run, entries[index][0]];
+  }
+  if (best[0] >= 3) {
+    cards.push({id: 'streak', label: 'On repeat', color: 'lime', headline: count(best[0], 'day') + ' straight.',
+      line: say('streak', best[0], username), streak: best[0],
+      rows: [['From', day(best[1] - (best[0] - 1) * DAY)], ['To', day(best[1])]]});
+  }
 
   const active = Array(7).fill(0);
+  const on = Array(7).fill(0);
   let weekend = 0;
   for (const [time, amount] of entries) {
     const weekday = new Date(time).getUTCDay();
     active[weekday]++;
+    on[weekday] += amount;
     if (weekday === 0 || weekday === 6) weekend += amount;
   }
   const favorite = active.indexOf(Math.max(...active));
   cards.push({id: 'weekday', label: 'Signature day', color: 'lav', headline: weekdays[favorite] + 's.',
-    line: 'You showed up on ' + count(active[favorite], weekdays[favorite]) + '. Weekends got ' + count(weekend, 'commit') + '.',
+    line: count(active[favorite], weekdays[favorite]) + '. ' + say('weekday', 0, username),
     dial: [...active.slice(1), active[0]], names: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
-    rows: [['Share of your active days', Math.round(active[favorite] / entries.length * 100) + '%'], ['Weekend commits', weekend.toLocaleString('en-US')]]});
+    rows: [['Share of your active days', Math.round(active[favorite] / entries.length * 100) + '%'], ['Commits on ' + weekdays[favorite] + 's', on[favorite].toLocaleString('en-US')]]});
+
+  if (weekend) {
+    cards.push({id: 'weekend', label: 'Weekend sessions', color: 'paper', headline: count(weekend, 'commit') + '.',
+      line: say('weekend', Math.round(weekend / total(months) * 100), username), pair: [['SAT', on[6]], ['SUN', on[0]]],
+      rows: [['Active weekend days', String(active[0] + active[6])], ['Share of the year', Math.round(weekend / total(months) * 100) + '%']]});
+  }
 
   // The longest silence that ended: at least a week with nothing, then a commit.
   let gap = 0;
@@ -69,9 +108,28 @@ export function bsides({days, tracks, opener}) {
     if (quiet > gap) [gap, back] = [quiet, entries[index][0]];
   }
   if (gap >= 7) {
-    cards.push({id: 'comeback', label: 'The comeback', color: 'cream', headline: 'Back on ' + day(back) + '.',
-      line: 'Your first commit after ' + count(gap, 'quiet day') + '.', big: String(gap), skip: gap,
+    cards.push({id: 'comeback', label: 'The comeback', color: 'paper', headline: 'Back on ' + day(back) + '.',
+      line: count(gap, 'quiet day') + '. ' + say('comeback', gap, username), big: String(gap), skip: gap,
       rows: [['Needle lifted', day(back - (gap + 1) * DAY)], ['Needle dropped', day(back)]]});
+  }
+
+  const repos = new Map();
+  for (const track of tracks) {
+    for (const project of track.projects) repos.set(project.name, (repos.get(project.name) || 0) + project.count);
+  }
+  const ranked = [...repos].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  if (ranked.length) {
+    const all = ranked.reduce((sum, entry) => sum + entry[1], 0);
+    const name = ranked[0][0].split('/').at(-1);
+    cards.push({id: 'rotation', label: 'Heavy rotation', color: 'cream', headline: name,
+      line: count(ranked[0][1], 'commit') + '. ' + say('rotation', Math.round(ranked[0][1] / all * 100), username), top: ranked.slice(0, 5),
+      rows: [['Repositories', ranked.length.toLocaleString('en-US')], ['Share of the year', Math.round(ranked[0][1] / all * 100) + '%']]});
+  }
+
+  if (prs > 0) {
+    cards.push({id: 'opened', label: 'What you opened', color: 'lav', headline: count(prs, 'pull request') + '.',
+      line: say('opened', prs, username), sleeves: prs,
+      rows: [['Per active day', (prs / entries.length).toFixed(1)], ['Commits per pull request', String(Math.round(total(months) / prs))]]});
   }
 
   let running = 0;
@@ -82,13 +140,23 @@ export function bsides({days, tracks, opener}) {
   }
   if (milestone) {
     cards.push({id: 'milestone', label: 'Gold record', color: 'ink', headline: count(milestone[0], 'commit') + '.',
-      line: 'You crossed that mark on ' + day(milestone[1]) + '.', disc: milestone[0].toLocaleString('en-US'),
+      line: say('milestone', milestone[0], username), disc: milestone[0].toLocaleString('en-US'),
       rows: [['Certified', day(milestone[1])], ['Commits on record', running.toLocaleString('en-US')]]});
   }
 
   cards.push({id: 'grooves', label: 'The year, pressed', color: 'paper', headline: count(entries.length, 'day') + '.',
-    line: 'One spike for each day you committed.', grooves: entries,
-    rows: [['Busiest day', day(entries.reduce((top, entry) => entry[1] > top[1] ? entry : top)[0])], ['Commits on record', running.toLocaleString('en-US')]]});
+    line: say('grooves', entries.length, username), grooves: entries,
+    rows: [['First groove', day(entries[0][0])], ['Latest groove', day(entries.at(-1)[0])]]});
+  const repoTotal = [...repos.values()].reduce((sum, value) => sum + value, 0);
+  const facts = {
+    activeDays: entries.length, streak: best[0], gap, repos: repos.size,
+    topShare: repoTotal ? Math.round(ranked[0][1] / repoTotal * 100) : 0,
+    weekendShare: Math.round(weekend / total(months) * 100),
+    monthShare: Math.round(months[loudest] / total(months) * 100),
+  };
+  const [type, other] = types.filter(candidate => candidate.test(facts));
+  cards.push({id: 'type', label: 'Listener type', color: 'orange', headline: type.name + '.', line: type.line, badge: type.name,
+    rows: [type.proof(facts).map(String), ['Your other side', other?.name ?? 'Pure ' + type.name]]});
   return cards;
 }
 
@@ -175,6 +243,7 @@ function grain(context, width, height, light) {
 }
 
 const title = size => '700 ' + size + 'px Space, sans-serif';
+const headline = size => look.weight + ' ' + size + 'px ' + look.head;
 const mono = size => '500 ' + size + 'px Plex, monospace';
 
 function pen(context) {
@@ -186,7 +255,66 @@ function pen(context) {
   };
 }
 
+// Each pressing's own paper, drawn behind everything else.
+const paper = {
+  original() {},
+  // A sunset sweep rising out of the bottom corner.
+  seventies(context, width, height) {
+    context.lineWidth = 12;
+    [inks.orange, inks.lime, inks.paper, inks.lav].forEach((color, index) => {
+      context.strokeStyle = color + 'aa';
+      context.beginPath();
+      context.arc(width, 0, 24 + index * 14, TURN / 4, TURN / 2);
+      context.stroke();
+    });
+  },
+  // Ruled tape-label lines and the three stripes off a blank cassette.
+  cassette(context, width, height) {
+    context.fillStyle = inks.ink + '12';
+    for (let y = 0; y < height; y += 14) context.fillRect(0, y, width, 3);
+    [inks.orange, inks.lime, inks.lav].forEach((color, index) => {
+      context.fillStyle = color;
+      context.fillRect(0, 10 + index * 14, width, 10);
+    });
+  },
+  // Toner dots and two strips of tape.
+  zine(context, width, height) {
+    context.fillStyle = '#11111122';
+    for (let y = 0; y < height; y += 18) {
+      for (let x = (y / 18) % 2 * 9; x < width; x += 18) disc(context, x, y, 3.4 * Math.abs(x / width - y / height), '#11111133');
+    }
+    for (const [x, y, turn] of [[40, 30, -.7], [width - 40, height - 24, -.6]]) {
+      context.save();
+      context.translate(x, y);
+      context.rotate(turn);
+      context.fillStyle = '#fffbe0b0';
+      context.fillRect(-110, -28, 220, 56);
+      context.restore();
+    }
+  },
+};
+
 const art = {
+  // A shop sticker announcing what kind of listener you are.
+  badge(context, write, card, x, y, radius) {
+    context.fillStyle = inks.ink;
+    context.beginPath();
+    for (let index = 0; index < 48; index++) {
+      const reach = radius * (index % 2 ? .86 : .98);
+      const angle = index / 48 * TURN;
+      context.lineTo(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach);
+    }
+    context.fill();
+    vinyl(context, x, y, radius * .76, inks.lime, {shadow: false, labelSize: .72});
+    context.save();
+    context.translate(x, y);
+    context.rotate(-.09);
+    const words = card.badge.toUpperCase().split(' ');
+    words.forEach((word, index) => write(word, 0, (index - (words.length - 1) / 2) * radius * .17 + radius * .05, headline(radius * .15), inks.ink, 'center', radius * .94));
+    write('★ CERTIFIED ★', 0, -radius * .34, mono(radius * .055), inks.ink, 'center');
+    write('LISTENER TYPE', 0, radius * .39, mono(radius * .055), inks.ink, 'center');
+    context.restore();
+  },
   // A 45 with the commit title printed on its label, half out of its sleeve.
   opener(context, write, card, x, y, radius) {
     context.save();
@@ -205,59 +333,126 @@ const art = {
     write('PUSHPRINT', cx, radius * .45, mono(radius * .06), inks.ink, 'center');
     context.restore();
   },
-  // The week as a stack of level-meter blocks.
-  week(context, write, card, x, y, radius) {
+  // A stack of level-meter blocks, one column per month.
+  meter(context, write, card, x, y, radius) {
     const max = Math.max(...card.bars, 1);
     const height = radius * 2;
     box(context, 70, y - radius, 940, height, 28, inks.ink, 0);
     const blocks = 14;
     const step = (height - 120) / blocks;
+    const pitch = 882 / card.bars.length;
     card.bars.forEach((value, index) => {
       const lit = value ? Math.max(1, Math.round(value / max * blocks)) : 0;
-      const left = 108 + index * 126;
+      const left = 99 + index * pitch;
       for (let block = 0; block < blocks; block++) {
         const color = block >= lit ? '#ffffff14' : block >= blocks - 3 ? inks.orange : value === max ? inks.lime : inks.lav;
-        box(context, left, y + radius - 80 - (block + 1) * step, 108, step - 8, 6, color, 0);
+        box(context, left, y + radius - 80 - (block + 1) * step, pitch - 14, step - 8, 6, color, 0);
       }
-      write(card.names[index], left + 54, y + radius - 30, mono(32), value === max ? inks.lime : '#a9a3b5', 'center');
+      write(card.names[index], left + (pitch - 14) / 2, y + radius - 30, mono(32), value === max ? inks.lime : '#a9a3b5', 'center');
     });
+  },
+  // One mark around the record for every day of the run.
+  streak(context, write, card, x, y, radius) {
+    vinyl(context, x, y, radius * .76, inks.lime, {labelSize: .5});
+    const marks = Math.min(card.streak, 120);
+    context.lineCap = 'round';
+    context.strokeStyle = inks.ink;
+    context.lineWidth = Math.max(5, Math.min(18, radius * 3.6 / marks));
+    for (let index = 0; index < marks; index++) {
+      const angle = index / marks * TURN - TURN / 4;
+      context.beginPath();
+      context.moveTo(x + Math.cos(angle) * radius * .83, y + Math.sin(angle) * radius * .83);
+      context.lineTo(x + Math.cos(angle) * radius * .98, y + Math.sin(angle) * radius * .98);
+      context.stroke();
+    }
+    write(String(card.streak), x, y + radius * .07, title(radius * .25), inks.ink, 'center', radius * .66);
+    write('IN A ROW', x, y + radius * .22, mono(radius * .07), inks.ink, 'center');
+  },
+  // The top five repositories, as spines on a shelf.
+  shelf(context, write, card, x, y, radius) {
+    const colors = [inks.ink, inks.orange, inks.lav, inks.lime, inks.paper];
+    const high = Math.min(120, radius * 2 / card.top.length);
+    const top = y - high * card.top.length / 2;
+    const max = card.top[0][1];
+    card.top.forEach(([name, amount], index) => {
+      const at = top + index * high;
+      const wide = 520 + 420 * amount / max;
+      box(context, 70, at + 6, wide, high - 14, 12, colors[index], 4);
+      const ink = index ? inks.ink : inks.lime;
+      write(name.split('/').at(-1), 100, at + high / 2 + 11, title(34), ink, 'left', wide - 190);
+      write(amount.toLocaleString('en-US'), 70 + wide - 24, at + high / 2 + 10, mono(28), ink, 'right', 130);
+    });
+  },
+  // One big single, with the day's count on its label.
+  single(context, write, card, x, y, radius) {
+    vinyl(context, x, y, radius * .96, inks.lime, {labelSize: .52});
+    write(card.single.toLocaleString('en-US'), x, y - radius * .08, title(radius * .22), inks.ink, 'center', radius * .8);
+    write(card.single === 1 ? 'COMMIT' : 'COMMITS', x, y + radius * .2, mono(radius * .07), inks.ink, 'center');
+    write('ONE DAY ONLY', x, y + radius * .32, mono(radius * .055), inks.ink, 'center');
+  },
+  // Two records side by side, each as large as its share.
+  pair(context, write, card, x, y, radius) {
+    const max = Math.max(...card.pair.map(side => side[1]), 1);
+    card.pair.forEach(([name, amount], index) => {
+      const cx = x + (index ? 240 : -240);
+      const size = Math.min(225, radius * .9) * (.62 + .38 * Math.sqrt(amount / max));
+      vinyl(context, cx, y, size, index ? inks.orange : inks.lime, {labelSize: .56});
+      write(amount.toLocaleString('en-US'), cx, y - size * .08, title(size * .22), inks.ink, 'center', size);
+      write(name, cx, y + size * .34, mono(size * .12), inks.ink, 'center');
+    });
+  },
+  // A crate of sleeves, one for every few pull requests.
+  crate(context, write, card, x, y, radius) {
+    const colors = [inks.orange, inks.lime, inks.cream, inks.paper, inks.ink];
+    const shown = Math.min(7, card.sleeves);
+    const size = Math.min(radius * 1.45, 520);
+    for (let index = shown - 1; index >= 0; index--) {
+      const shift = (index - (shown - 1) / 2) * 58;
+      box(context, x - size / 2 + shift, y - size / 2 - shift * .22, size, size, 16, colors[index % colors.length], 5);
+    }
+    const front = -(shown - 1) / 2 * 58;
+    const light = colors[0] === inks.ink ? inks.paper : inks.ink;
+    vinyl(context, x + front, y - front * .22, size * .36, inks.lav, {shadow: false, labelSize: .62});
+    write(card.sleeves.toLocaleString('en-US'), x + front, y - front * .22 - size * .02, title(size * .1), light, 'center', size * .4);
+    write('OPENED', x + front, y - front * .22 + size * .13, mono(size * .036), light, 'center');
   },
   // Seven grooves of a clock face: each wedge reaches as far as that weekday did, the arm rests on the winner.
   dial(context, write, card, x, y, radius) {
     vinyl(context, x, y, radius * .8, null);
     const max = Math.max(...card.dial, 1);
     const best = card.dial.indexOf(max);
+    // The dial turns so the winner sits at three o'clock, clear of the arm.
+    const at = index => (index - best) / 7 * TURN;
     card.dial.forEach((value, index) => {
-      const from = index / 7 * TURN - TURN / 4 - TURN / 14;
+      const from = at(index) - TURN / 14;
       const reach = radius * (.28 + .5 * (value / max) ** 2);
       context.beginPath();
       context.moveTo(x, y);
       context.arc(x, y, reach, from + .035, from + TURN / 7 - .035);
       context.closePath();
-      context.fillStyle = index === best ? inks.lime : '#c8b7faaa';
+      context.fillStyle = index === best ? inks.lime : inks.lav + 'aa';
       context.fill();
     });
     disc(context, x, y, radius * .2, inks.paper);
     disc(context, x, y, radius * .035, inks.ink);
-    const angle = best / 7 * TURN - TURN / 4;
     const px = x + radius * 1.12;
     const py = y - radius * .86;
-    const tx = x + Math.cos(angle) * radius * .62;
-    const ty = y + Math.sin(angle) * radius * .62;
+    const tx = x + radius * .62;
+    const ty = y;
     context.lineCap = 'round';
     for (const [width, color] of [[24, inks.ink], [12, inks.paper]]) {
       context.strokeStyle = color;
       context.lineWidth = width;
       context.beginPath();
       context.moveTo(px, py);
-      context.quadraticCurveTo(px + radius * .02, y + radius * .72, tx, ty);
+      context.quadraticCurveTo(x + radius * .95, y - radius * .36, tx, ty);
       context.stroke();
     }
     disc(context, px, py, 34, inks.ink);
     disc(context, px, py, 14, inks.orange);
     disc(context, tx, ty, 20, inks.orange);
     card.names.forEach((name, index) => {
-      const angle = index / 7 * TURN - TURN / 4;
+      const angle = at(index);
       const lx = x + Math.cos(angle) * radius * .93;
       const ly = y + Math.sin(angle) * radius * .93;
       // Every label gets a plate, so one under the arm stays readable.
@@ -323,7 +518,7 @@ const art = {
       context.stroke();
     };
     for (let index = 0; index < length; index++) spoke(index, inner + 2, '#19171d30');
-    const palette = ['#6a4fc4', '#e85d2a', '#19171d'];
+    const palette = ['#6a4fc4', '#e85d2a', inks.ink];
     for (const [time, amount] of card.grooves) {
       // Square root, so one enormous day does not flatten the rest.
       const share = Math.sqrt(amount / max);
@@ -346,8 +541,11 @@ const art = {
     context.beginPath();
     context.roundRect(540 - width / 2, top, width, width * .74, 22);
     context.clip();
+    // Where canvas filters are missing, the sleeve simply keeps its original colours.
+    context.filter = look.art;
     if (card.image?.naturalWidth) context.drawImage(card.image, 0, 130, 1000, 740, 540 - width / 2, top, width, width * .74);
     else vinyl(context, 540, top + width * .37, width * .3, inks.lime);
+    context.filter = 'none';
     context.restore();
     context.strokeStyle = inks.ink;
     context.lineWidth = 4;
@@ -371,11 +569,15 @@ export function drawCard(canvas, card, meta, height = 1350) {
   canvas.height = height;
   const context = canvas.getContext('2d');
   const write = pen(context);
+  const pressing = pressingId(meta.pressing);
+  look = pressings[pressing];
+  Object.assign(inks, look.inks);
   const dark = card.color === 'ink';
   const text = dark ? '#fff' : inks.ink;
   context.fillStyle = inks[card.color];
   context.fillRect(0, 0, 1080, height);
   grain(context, 1080, height, dark);
+  paper[pressing](context, 1080, height);
   // Stories leave room for the phone app's own header and reply bar.
   const tall = height > 1500;
   const top = tall ? 190 : 90;
@@ -389,12 +591,13 @@ export function drawCard(canvas, card, meta, height = 1350) {
 
   write(card.label.toUpperCase(), 70, top + 108, mono(30), dark ? inks.lime : inks.ink);
   // The opening track's title lives on its record label, so its headline stays short.
-  const heading = card.id === 'opener' ? 'Track one.' : card.headline;
+  const plain = card.id === 'opener' ? 'Track one.' : card.headline;
+  const heading = look.upper ? plain.toUpperCase() : plain;
   let size = tall ? 130 : 108;
-  context.font = title(size);
-  while (size > 64 && context.measureText(heading).width > 940) context.font = title(size -= 4);
+  context.font = headline(size);
+  while (size > 56 && context.measureText(heading).width > 940) context.font = headline(size -= 4);
   let y = top + 112 + size;
-  write(heading, 66, y, title(size), text, 'left', 948);
+  write(heading, 66, y, headline(size), text, 'left', 948);
   y += 62;
   context.font = '400 38px Space, sans-serif';
   for (const line of wrap(context, card.line, 930, 2)) {
@@ -426,7 +629,7 @@ export function drawCard(canvas, card, meta, height = 1350) {
 
   const areaTop = y + 10;
   const areaBottom = boxTop - 36;
-  const kind = card.months ? 'sleeve' : card.bars ? 'week' : card.dial ? 'dial' : card.skip ? 'skip' : card.disc ? 'disc' : card.grooves ? 'grooves' : 'opener';
+  const kind = card.months ? 'sleeve' : card.bars ? 'meter' : card.streak ? 'streak' : card.badge ? 'badge' : card.top ? 'shelf' : card.single ? 'single' : card.pair ? 'pair' : card.sleeves ? 'crate' : card.dial ? 'dial' : card.skip ? 'skip' : card.disc ? 'disc' : card.grooves ? 'grooves' : 'opener';
   const radius = Math.min((areaBottom - areaTop) / 2, kind === 'opener' ? 390 : kind === 'sleeve' ? 520 : 450);
   art[kind](context, write, card, 540, (areaTop + areaBottom) / 2, radius, meta);
 
@@ -434,9 +637,9 @@ export function drawCard(canvas, card, meta, height = 1350) {
   write(footnote, 1010, bottom, mono(22), text, 'right', 400);
 }
 
-// Every card on one picture: the cover first, then the B-sides, four across at most.
+// Every card on one picture: the cover first, then the moments, four across at most.
 export function drawSet(canvas, cards, meta) {
-  const columns = cards.length > 6 ? 4 : cards.length > 4 ? 3 : 2;
+  const columns = cards.length > 9 ? 4 : cards.length > 4 ? 3 : 2;
   const rows = Math.ceil(cards.length / columns);
   const width = 540;
   const height = 675;
@@ -444,6 +647,7 @@ export function drawSet(canvas, cards, meta) {
   canvas.width = columns * width + (columns + 1) * gap;
   canvas.height = rows * height + (rows + 1) * gap;
   const context = canvas.getContext('2d');
+  Object.assign(inks, pressings[pressingId(meta.pressing)].inks);
   context.fillStyle = inks.ink;
   context.fillRect(0, 0, canvas.width, canvas.height);
   const card = canvas.ownerDocument.createElement('canvas');

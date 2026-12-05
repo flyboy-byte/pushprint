@@ -4,7 +4,7 @@
 
 **Your code. On record.**
 
-A year of GitHub commits, pressed into a five-track mixtape.
+A year of GitHub commits, pressed into a mixtape.
 
 <a href="https://pushprint.flyboybyte.com/recap/flyboy-byte">
   <picture>
@@ -55,7 +55,7 @@ Open [localhost:3000](http://localhost:3000). Run `npm run build:pages` to build
 <details>
 <summary>See connection options and setup</summary>
 
-After connecting, open your recap and choose **Play my private mix** on the cover to include authorized private repositories for that year. **Return to public mix** brings back the shareable version and its exports.
+After connecting, open your recap and switch the cover from **Public** to **With private** to include authorized private repositories for that year. Both versions save and share the same way; pictures and notes from a private mix can name private work, so look them over before posting. Share links, cards and badges stay public.
 
 On the Pages-only build, **Connect GitHub** accepts a [short-lived fine-grained token](https://github.com/settings/personal-access-tokens/new). Anyone can include selected private repos of their own with **Contents: Read**. The token goes from the browser to GitHub only, with no server in between, and stays in the tab until reload or disconnect. That permission can read code in the selected repos; Pushprint uses it for commit history and line counts. Private mixes have no share links, exports, or saved notes.
 
@@ -87,6 +87,10 @@ With a token, Pushprint also reads GitHub's own contribution figures, shows them
 
 </details>
 
+## Pressings
+
+The cover offers four looks: Original, '70s vinyl, '80s tape and Photocopy. The app, saved pictures and profile cards follow the one you pick (`pressing=seventies`, `cassette` or `zine` on a link or card URL). The wording on each picture slide changes with the size of your year, and a Listener type slide names how you played it.
+
 ## Put your mix on your profile
 
 Open a public mix, then in **Liner Notes** choose **Copy README block** for that username and year. Paste it into the README of your profile repository. You can also start with this example. Replace `flyboy-byte` with your username. To pin a year, add it to the recap link and both image URLs.
@@ -100,9 +104,18 @@ Open a public mix, then in **Liner Notes** choose **Copy README block** for that
 </a>
 ```
 
-A smaller badge is at `https://pushprint.flyboybyte.com/badge/flyboy-byte.svg`. The card uses the same vinyl artwork as the recap cover. Its two counts are public indexed commit matches and public PRs opened. The public recap deduplicates commit SHAs, so its total can differ.
+There are four card styles, picked in **Liner Notes** or with `style=` on the image URL:
 
-A fork's Pages build also writes `card.svg`, `card-light.svg`, `card-<year>.svg` and `badge.svg` for the fork owner, redrawn daily. Use them from your Pages URL if you would rather not depend on the hosted copy.
+| Style | Shows |
+| --- | --- |
+| `record` (default) | Commits, active days, pull requests and a bar per month |
+| `year` | A square per day, longest streak and biggest day |
+| `week` | Commits by weekday |
+| `tracks` | Your five busiest public repositories |
+
+Cards use the same public figures as the mix. The hosted server builds them with its public-only `GITHUB_TOKEN` and keeps them for six hours; the first request for an account may show "Pressing this record" for a minute. A smaller badge with public PRs is at `https://pushprint.flyboybyte.com/badge/flyboy-byte.svg`.
+
+A fork's Pages build also writes `card.svg`, `card-light.svg`, `card-<style>.svg`, `card-<year>.svg` and `badge.svg` for the fork owner, redrawn daily. Use them from your Pages URL if you would rather not depend on the hosted copy.
 
 ## Contribute
 

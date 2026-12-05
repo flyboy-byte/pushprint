@@ -75,7 +75,7 @@ select{padding:0 10px}
 .site-footer{border-top:1px solid var(--line);color:var(--muted)}
 .footer-inner{min-height:53px;gap:10px}
 .player{margin:40px auto 48px;border:1px solid var(--ink);border-radius:15px;box-shadow:6px 6px 0 var(--ink);overflow:hidden;background:var(--lav);max-width:960px}
-.theme-1{background:var(--lime)}.theme-2{background:#ffd0bb}.theme-3{background:#f7ebcc}
+.theme-2{background:#ffd0bb}.theme-3{background:#f7ebcc}
 .player-top,.controls{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 24px}
 .player-top span{display:flex;align-items:center;gap:9px}
 .player-top a{font:27px/1 var(--body);text-decoration:none}
@@ -254,9 +254,6 @@ dialog p{line-height:1.5}
  .theme-0 .private-area{margin:16px 0 0}
 }
 @media(max-width:650px) and (min-height:360px){
- .player.theme-1 .slide{display:flex;flex-direction:column}
- .theme-1 .bars{flex:1 0 155px;height:auto;max-height:330px}
- .theme-1 .slide>.stats{margin-top:0}
 }
 
 /* B-sides: the canvas is the card, and the player takes its colour */
@@ -274,3 +271,72 @@ dialog p{line-height:1.5}
 .bside-actions .all{grid-column:1/-1}
 .card-ink .bside-actions .all{color:#fff;border-color:#fff}
 .share-actions .text-button{grid-column:1/-1}
+
+/* On a phone the card shrinks until its save buttons fit under it. */
+@media(max-width:650px) and (min-height:600px){.bside{max-width:min(440px,calc((100dvh - 386px) * .8))}}
+
+/* Public or with private: one switch on the cover */
+.private-area.mix-switch{margin-top:16px;padding:0;border:0;background:none}
+.mix-switch>div{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border:1px solid var(--ink);border-radius:30px;max-width:340px}
+.mix-switch button{margin:0;min-height:36px;border:0;border-radius:30px;background:none;font-size:13px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.mix-switch button[aria-pressed=true]{background:var(--ink);color:#fff}
+.mix-switch p{font-size:12px;margin:7px 4px 0}
+.mix-switch p:not(:has(a)):empty{display:none}
+.private-hint{display:flex;gap:7px;font-size:12px;margin:10px 0 0}
+.private-hint svg{flex-shrink:0;margin-top:2px}
+@media(max-width:650px){
+ .theme-0 .private-area.mix-switch{margin:14px 0 0}.mix-switch>div{max-width:none}
+ /* Smaller art and tighter type, so the figures and the switch show without scrolling. */
+ .theme-0 .story-cover{aspect-ratio:2.2}
+ .theme-0 .slide h1{margin:8px 0 10px;font-size:46px}
+ .theme-0 .slide p{margin-bottom:8px}
+ .theme-0 .stats{margin-top:12px}
+ .theme-0 .stats+p{margin-top:10px;font-size:12px}
+ .theme-0 .data-note{font-size:10px;opacity:.8}
+ .slide{padding-top:18px}
+ .theme-4 .slide h1{font-size:40px;margin:6px 0 0}.theme-4 .share-grid{margin-top:14px;gap:12px}
+ .theme-4 .share-card{min-height:0;padding:15px;gap:6px}#notes{min-height:0;height:64px}
+ .share-actions .outline,.share-actions .primary{min-height:42px}
+}
+
+/* Profile card styles and preview */
+.card-styles{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;border:1px solid var(--ink);border-radius:30px;max-width:495px;margin-bottom:10px}
+.card-styles button{min-height:34px;border:0;border-radius:30px;background:none;font-size:12px;font-weight:700;padding:0}
+.card-styles button[aria-pressed=true]{background:var(--ink);color:#fff}
+#card-preview{display:block;width:100%;max-width:495px;height:auto;margin-bottom:10px}
+.profile-export textarea{height:64px;min-height:0}
+
+/* Twelve slides need thinner gaps, and card slides a quieter private line. */
+.progress{gap:3px}
+.progress button{min-width:0}
+.card-styles button{line-height:1.15}
+.theme-b .private-hint{justify-content:center;margin-top:8px}
+.card-ink .private-hint{color:#fff}
+
+/* Pressings: the same player in four decades */
+.pressings{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:14px}
+.pressings span{width:100%;font:500 10px var(--mono);letter-spacing:.08em}
+.pressings button{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 12px 0 6px;border:1px solid var(--ink);border-radius:30px;background:none;font-size:12px;font-weight:700}
+.pressings button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.pressings i{width:22px;height:22px;border-radius:50%;background:radial-gradient(circle,var(--b) 0 34%,var(--c) 36% 64%,var(--a) 66%)}
+.player[data-look=seventies]{--ink:#3b2314;--paper:#f6ead0;--lav:#e5a24a;--lime:#f2c95c;--orange:#d9663f;--cream:#ecd8ac;--body:Georgia,"Noto Serif",serif}
+.player[data-look=cassette]{--ink:#17132f;--paper:#eef0ff;--lav:#ff8ad0;--lime:#58eadb;--orange:#ffd447;--cream:#c6b5ff;--body:Plex,monospace}
+.player[data-look=zine]{--ink:#111;--paper:#f4f4ee;--lav:#d8d8d0;--lime:#e8ff47;--orange:#ff5aa5;--cream:#e9e7dc;--body:"Roboto Condensed","Arial Narrow",Space,sans-serif}
+.player[data-look]:not([data-look=original]){color:var(--ink);border-color:var(--ink);box-shadow:6px 6px 0 var(--ink);font-family:var(--body)}
+.player[data-look]:not([data-look=original]):is(.theme-0,.theme-4,.card-lav){background-color:var(--lav)}
+.player[data-look]:not([data-look=original]):is(.theme-2,.card-orange){background-color:var(--orange)}
+.player[data-look]:not([data-look=original]):is(.theme-3,.card-cream){background-color:var(--cream)}
+.player[data-look]:not([data-look=original]).card-lime{background-color:var(--lime)}
+.player[data-look]:not([data-look=original]).card-paper{background-color:var(--paper)}
+.player[data-look]:not([data-look=original]).card-ink{background-color:var(--ink);color:#fff}
+.player[data-look=seventies]{background-image:linear-gradient(180deg,#d9663f 0 5px,#f2c95c 5px 10px,#f6ead0 10px 15px,transparent 15px)}
+.player[data-look=cassette]{background-image:repeating-linear-gradient(#17132f12 0 1px,transparent 1px 5px)}
+.player[data-look=zine]{background-image:radial-gradient(#11111130 1px,transparent 1.5px);background-size:7px 7px}
+.player[data-look=zine] h1,.player[data-look=cassette] h1{text-transform:uppercase;letter-spacing:-.04em}
+.player[data-look=seventies] h1{font-style:italic;letter-spacing:-.04em}
+.player[data-look=cassette] h1{font-size:clamp(34px,9vw,70px)}
+.player[data-look=zine],.player[data-look=zine] :is(button,.primary,.outline,.cover-art,.bside,.share-card){border-radius:2px}
+
+.player[data-look=seventies] .cover-art{filter:sepia(.65) saturate(1.5) hue-rotate(-12deg)}
+.player[data-look=cassette] .cover-art{filter:hue-rotate(285deg) saturate(1.35)}
+.player[data-look=zine] .cover-art{filter:grayscale(1) contrast(1.9) brightness(1.05)}

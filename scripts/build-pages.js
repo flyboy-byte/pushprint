@@ -1,5 +1,7 @@
 import { cp, readFile, writeFile } from 'node:fs/promises';
-import { publicWidgetFigures, renderBadge, renderCard } from '../lib/card.js';
+import { publicWidgetFigures, renderBadge } from '../lib/card.js';
+import { cardStyles, profileCard, summarize } from '../public/profile-cards.js';
+import { recap } from '../public/github-recap.js';
 
 const source = new URL('../public/', import.meta.url);
 const output = new URL('../dist/', import.meta.url);
@@ -37,7 +39,7 @@ const api = async (path, auth, init) => {
     ...init, redirect: 'error', signal: AbortSignal.timeout(15000),
     headers: {Accept: 'application/vnd.github+json', 'User-Agent': 'Pushprint Pages build', Authorization: 'Bearer ' + auth},
   });
-  if (!response.ok) throw new Error('GitHub ' + response.status);
+  if (!response.ok) throw Object.assign(new Error('GitHub ' + response.status), {status: response.status});
   return response.json();
 };
 const cover = (await readFile(new URL('cover.webp', source))).toString('base64');
@@ -52,10 +54,21 @@ for (const cardYear of [year, year - 1]) {
   if (cardYear === featured) {
     await writeFile(new URL('badge.svg', output), renderBadge({login, year: cardYear, prs: figures?.prs}));
   }
-  for (const theme of ['dark', 'light']) {
-    const svg = renderCard({login, year: cardYear, figures}, {theme, fonts, cover});
-    const suffix = theme === 'light' ? '-light' : '';
-    await writeFile(new URL('card-' + cardYear + suffix + '.svg', output), svg);
-    if (cardYear === featured) await writeFile(new URL('card' + suffix + '.svg', output), svg);
+  // The same figures as the mix. Only in Actions or with a token; a failure leaves the plain card.
+  let summary = null;
+  if (token) {
+    try {
+      summary = summarize(await recap(api, login, cardYear, token, [], {deep: true, exposeProfileCounts: false}));
+    } catch (error) {
+      console.warn('Cards for ' + cardYear + ' have no figures: ' + error.message);
+    }
+  }
+  for (const [style] of cardStyles) {
+    for (const theme of ['dark', 'light']) {
+      const svg = profileCard({login, year: cardYear, summary}, {style, theme, fonts, cover});
+      const end = (style === 'record' ? '' : '-' + style) + (theme === 'light' ? '-light' : '');
+      await writeFile(new URL('card-' + cardYear + end + '.svg', output), svg);
+      if (cardYear === featured) await writeFile(new URL('card' + end + '.svg', output), svg);
+    }
   }
 }
