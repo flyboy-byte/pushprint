@@ -2,31 +2,18 @@
 
 ## Current state
 
-Last deployment verified: 2026-12-04, v1.3.0.
+2026-12-04: `main` has the one-run mix (not yet a tagged release). A push updates GitHub Pages; **the hosted server still runs v1.3.0** and needs a 1.4.0 release and redeploy to get any of it.
 
-- Production branch is [flyboy-byte/pushprint `main`](https://github.com/flyboy-byte/pushprint). The [hosted copy](https://pushprint.flyboybyte.com/recap/flyboy-byte) runs the Node server from a release archive (see [DEPLOY.md](DEPLOY.md)). The [Pages edition](https://flyboy-byte.github.io/pushprint/) deploys on every push to `main`.
-- Hosted: GitHub App sign-in open to anyone, private mixes, full public mixes with or without sign-in, `/card` and `/badge` for any account. The sample is a real torvalds 2026 snapshot.
-- Not yet verified with a real account: sign-in, repo installation, private mix, disconnect, a second account. Nor the native share button on a phone.
+- Order: cover, opening track, peak volume, peak week, peak day, signature day, weekend sessions, on repeat, comeback, tracklist, heavy rotation, what you opened, deep cuts, gold record, year pressed, listener type, liner notes. Empty moments are left out. B-sides no longer exist as a section.
+- `public/bsides.js` draws the slides; `words.js` wording and eight listener types; `pressings.js` four looks; `profile-cards.js` four README card styles; `scripts/beats.js` the three new loops (the owner heard and liked them).
+- Private mixes save and share like public ones (owner's decision). Private notes are not stored; share links and cards stay public.
+- Layout: the player is one size on every slide; picture cards are sized from the slide's room with container units; desktop puts buttons beside the card.
+- Profile cards use the anonymous full recap. Server: summary kept six hours, stale served while rebuilding, one build at a time, 20 an hour, memory only.
+- Verified by the owner on v1.3.0 with a real account: sign-in and a private mix.
+- Not verified: anything new on a real phone; saving from a real private mix; new cards against live GitHub on the server; loop seams; the '70s and Photocopy headline fonts (system fonts, vary by device); second account; native share.
+- Listener-type and wording thresholds are Claude's guesses, not the owner's.
 
-## A beat per pressing (2026-12-04, committed locally, not shipped)
-
-`scripts/beats.js` synthesizes `public/beat-{seventies,cassette,zine}.mp3` (funk, synthwave, lo-fi punk). Original keeps `beat.mp3`. The owner heard and liked all three. Playback and loop seams in the app are untested.
-
-## Pressings, listener types and wording (2026-12-04, committed locally, not shipped)
-
-Owner asked for all three. `public/pressings.js`: Original, '70s vinyl, '80s tape, Photocopy; chosen on the cover, remembered in localStorage, also `?pressing=` on links and card URLs. `public/words.js`: lines by size of year (two per size, stable per username) and eight listener types, first match wins. The '70s and Photocopy headline fonts are system fonts, so they vary by device. Owner has not seen these yet.
-
-## One run (2026-12-04, not yet released)
-
-B-sides are gone as a section. Order: cover, opening track, peak volume, peak week, peak day, signature day, weekend sessions, on repeat, comeback, tracklist, heavy rotation, what you opened, deep cuts, gold record, year pressed, liner notes. The set follows the owner's GitLab rewind reference (2026-12-04), in Pushprint's own record artwork. `moments()` in `public/bsides.js` builds the picture slides and leaves out any with nothing to say. The old Peak Volume page and Deep Cuts' top-project box are gone. Older sections below that mention B-sides or five tracks are history.
-
-## One mix, two sources (2026-12-04, not yet released)
-
-Owner's direction: less separation between public and private, and private mixes save and share. The cover has a Public / With private switch, the locked ending is gone, and every export works in both. Private notes are not written to browser storage; the share link is always the public one. Not tried with a real private mix yet.
-
-## Profile cards (2026-12-04, not yet released)
-
-`public/profile-cards.js` draws four styles (record, year, week, tracks) for the server, the Pages build and the in-app preview, from the same figures as an anonymous full mix. This replaces the old card of search-match counts. The server keeps a summary per account for six hours, serves a stale one while rebuilding, builds one card at a time, at most 20 an hour, and answers "Pressing this record" if a first build takes over 3 s. Summaries are in memory, so a restart empties them. A signed-in mix uses the visitor's token and can differ a little from the card. The server needs redeploying with `lib/` and `public/`. Not yet run against real GitHub, on the server or in the Pages build.
+Sections below are history; where they mention B-sides, five tracks or private mixes that cannot be saved, this section wins.
 
 ## B-sides (v1.1.0, 2026-12-04)
 
@@ -69,7 +56,7 @@ The owner clarified that these are references for improvements to Pushprint. Kee
 | File | Responsibility |
 | --- | --- |
 | [`public/index.html`](../public/index.html), [`public/style.css`](../public/style.css) | Page shell, connection dialogs, and responsive visuals. |
-| [`public/app.js`](../public/app.js) | Five-track player, routing, coverage continuation, connection UI, public exports, and local liner notes. |
+| [`public/app.js`](../public/app.js) | The player, routing, coverage continuation, connection UI, exports, and local liner notes. |
 | [`public/github-recap.js`](../public/github-recap.js) | Shared GitHub query scheduling, direct scans, deduplication, and recap aggregation. |
 | [`server.js`](../server.js) | Node static, sign-in and private routes, GitHub App authorization, and server-side owner checks. |
 | [`scripts/build-pages.js`](../scripts/build-pages.js) and [Pages workflow](../.github/workflows/pages.yml) | Produce `dist/`, generate the public badge, and optionally configure a link from Pages to a hosted Node sign-in. |
@@ -85,7 +72,7 @@ The owner clarified that these are references for improvements to Pushprint. Kee
 
 ### Connection modes and privacy
 
-**Pages-only.** The browser calls the GitHub API directly. A fine-grained token stays in tab memory and clears on reload or disconnect. Any connected account can mix up to 50 recently pushed private repos accessible to the selected token. The app does not add that data to the public URL, exports, or local notes.
+**Pages-only.** The browser calls the GitHub API directly. A fine-grained token stays in tab memory and clears on reload or disconnect. Any connected account can mix up to 50 recently pushed private repos accessible to the selected token. The app does not add that data to the public URL or stored notes; pictures and Markdown hold it only when the visitor saves them.
 
 **Node with a GitHub App.** `/auth/login` creates a short-lived state and PKCE verifier. The callback checks state, then submits the code and PKCE verifier to GitHub from the server and verifies the returned identity. The browser gets an opaque session cookie. Sessions are kept in process memory and expire within eight hours or when the server restarts. `/api/private` requires the configured owner and an App session. The server rechecks accessible installations and repos before scanning, and returns private responses with `Cache-Control: no-store`. The legacy OAuth App settings only sign a visitor in.
 

@@ -36,8 +36,10 @@ The built-in tests cover direct branch scans, deduplication, private repository 
 | Public recap | Play the sample, enter a username and year, and reload a copied Pages URL under `/pushprint/`. Check the cover and Markdown downloads, and that public liner notes survive reload. Paste the profile README block into a preview and verify both theme URLs, the username, and the selected year. |
 | Tracklist | Navigate to **What you shipped**. All quarters and repo histories start closed. Opening one quarter leaves repos closed. Search by repo or owner and check the empty state. |
 | Coverage | Exercise a capped or rate-limited search. **Continue scan** should reuse fetched pages, preserve the visible recap while scanning, and stop cleanly on **Stop scan** or navigation. Check that matches and unique commits stay distinct. |
-| Mobile player | At a phone-sized viewport, check header wrapping and the visibility of **Play mix** on the first screen. Check that the progress bar and playback controls stay in place from **Peak Volume** through **What you shipped**, and that the tracklist can scroll to the end. Try swipe, keyboard navigation, and the optional soundtrack. |
+| Mobile player | At 411×777 and 360×640, every slide’s player is the same size, **Play mix** shows on the first screen, both save buttons show on every picture slide, and the tracklist scrolls to the end. Try swipe, keyboard navigation, and the soundtrack in each pressing. |
 | Private mix | Check two accounts with synthetic credentials. Sign in from a recap pinned to an older year. Switch the cover to With private and back for the same year. Check that someone else’s recap offers no private switch, the public route cannot read a private repo, and private details stay out of URLs and browser storage, notes included. |
+| Desktop player | At 1280×800, the player keeps one size across all slides and picture slides show the card beside its buttons without scrolling. |
+| Pressings and cards | Switch all four on the cover, save a picture in one, and open `/card/<login>.svg` with each `style`. Drawing has no tests: look at it. |
 | Fork and deploy | Build with no auth origin and with a test HTTPS `PUSHPRINT_AUTH_URL`. Check relative assets, the public badge, and that callback settings affect only the configured deployment. |
 
 ## Open a contribution

@@ -272,8 +272,6 @@ dialog p{line-height:1.5}
 .card-ink .bside-actions .all{color:#fff;border-color:#fff}
 .share-actions .text-button{grid-column:1/-1}
 
-/* On a phone the card shrinks until its save buttons fit under it. */
-@media(max-width:650px) and (min-height:600px){.bside{max-width:min(440px,calc((100dvh - 386px) * .8))}}
 
 /* Public or with private: one switch on the cover */
 .private-area.mix-switch{margin-top:16px;padding:0;border:0;background:none}
@@ -340,3 +338,57 @@ dialog p{line-height:1.5}
 .player[data-look=seventies] .cover-art{filter:sepia(.65) saturate(1.5) hue-rotate(-12deg)}
 .player[data-look=cassette] .cover-art{filter:hue-rotate(285deg) saturate(1.35)}
 .player[data-look=zine] .cover-art{filter:grayscale(1) contrast(1.9) brightness(1.05)}
+
+/* Every slide is the same size. The picture card is sized from the room the slide has. */
+@media(min-height:560px){
+ body:has(.player){min-height:100dvh}
+ body:has(.player) .site-footer{display:none}
+ .player{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
+ .player .slide{min-height:0;overflow-y:auto;overscroll-behavior-y:contain}
+ .player.theme-b .slide{container-type:size;display:flex;flex-direction:column;align-items:center;justify-content:safe center;padding:8px 14px 12px}
+ .theme-b .bside{flex:none;width:min(100%,440px,calc((100cqh - 76px) * .8));max-width:none}
+ .theme-b .bside-actions{width:100%}
+ .theme-b:has(.private-hint) .bside{width:min(100%,440px,calc((100cqh - 106px) * .8))}
+ .theme-b #status:empty{display:none}
+}
+.card-aside{display:none}
+@media(min-width:651px) and (min-height:560px){
+ .theme-b .card-aside{grid-column:2;grid-row:1;align-self:end;display:flex;flex-direction:column;gap:7px;margin-bottom:18px;font-size:13px;line-height:1.45}
+ .card-aside strong{font-size:27px;line-height:1.05;letter-spacing:-.05em}
+ .card-aside span:last-child{font:500 11px var(--mono)}
+ .player.theme-4 .slide{padding-top:22px;padding-bottom:18px}
+ .theme-4 .slide h1{font-size:52px;margin:4px 0 0}.theme-4 .share-grid{margin-top:14px}
+ .player{height:clamp(520px,calc(100dvh - 124px),780px);margin:22px auto 24px;width:min(960px,100%)}
+ /* Room to spare: the card stands full height, with its actions beside it. */
+ .player.theme-b .slide{display:grid;grid-template-columns:auto 250px;grid-template-rows:1fr auto auto 1fr;justify-content:center;align-content:stretch;column-gap:34px;text-align:left;padding:14px 24px 18px}
+ .theme-b .bside,.theme-b:has(.private-hint) .bside{grid-column:1;grid-row:1/-1;align-self:center;width:min(480px,calc(100cqh * .8),calc(100cqw - 290px))}
+ .theme-b .bside-actions{grid-column:2;grid-row:2;grid-template-columns:1fr;margin:0}
+ .theme-b .private-hint{grid-column:2;grid-row:3;justify-content:flex-start}
+ .theme-b #status{grid-column:2;grid-row:4}
+ .player:is(.theme-0,.theme-3) .slide{display:flex;flex-direction:column;justify-content:safe center}
+ .player:is(.theme-0,.theme-3) .slide>*{flex:none}
+}
+@media(max-width:380px){
+ .shell{width:calc(100% - 24px)}.brand{font-size:19px}.brand-icon{width:25px;height:25px}
+ .header-actions{gap:8px}.header-actions button{font-size:11px}.header-actions .outline{padding:0 6px}
+ .player-top>span{font-size:10px}
+}
+@media(max-width:650px) and (max-height:700px){
+ .theme-0 .story-cover{aspect-ratio:4}
+ .theme-0 .eyebrow{display:none}
+ .theme-0 .slide h1{font-size:36px}
+ .theme-0 .slide p{font-size:14px}
+ .pressings{margin-top:10px}.pressings span{display:none}
+}
+/* Four pressings in one row, so the signed-in cover still fits. */
+@media(max-width:650px){
+ .pressings{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+ .pressings span{grid-column:1/-1;width:auto}
+ .pressings button{flex-direction:column;justify-content:center;gap:4px;padding:6px 2px;border-radius:12px;font-size:10px;line-height:1.1}
+}
+@media(min-width:651px) and (min-height:560px){
+ .theme-0 .slide h1{font-size:clamp(46px,6vw,66px);margin:8px 0 12px}
+ .theme-0 .slide{padding-block:18px}
+ .theme-0 .stats{margin-top:12px}
+}
+@media(max-width:650px) and (max-height:700px){.pressings span{display:none}.pressings i{width:16px;height:16px}}

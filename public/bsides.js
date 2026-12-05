@@ -129,7 +129,8 @@ export function moments({days, tracks, opener, prs, username = ''}) {
   if (prs > 0) {
     cards.push({id: 'opened', label: 'What you opened', color: 'lav', headline: count(prs, 'pull request') + '.',
       line: say('opened', prs, username), sleeves: prs,
-      rows: [['Per active day', (prs / entries.length).toFixed(1)], ['Commits per pull request', String(Math.round(total(months) / prs))]]});
+      rows: [['About one every', prs < entries.length ? count(Math.round(entries.length / prs), 'active day') : 'active day, or more'],
+        ['A month, on average', (prs / 12).toFixed(prs < 12 ? 1 : 0)]]});
   }
 
   let running = 0;

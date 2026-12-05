@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Read [AGENTS.md](AGENTS.md) first: it holds the product and privacy constraints, and wins over this file if they disagree. [CONTRIBUTING.md](CONTRIBUTING.md) has the manual checks per changed flow, [docs/HANDOFF.md](docs/HANDOFF.md) has current state, count/coverage definitions and open work, and [README.md](README.md) has setup and the server variables.
 
-Pushprint turns a year of GitHub commits into a five-track "mixtape". It is dependency-free Node and browser ES modules: no install step, bundler or linter. It requires Node 24 or newer (CI uses 24). If `node -v` is older, run `eval "$(fnm env)" && fnm use 24`.
+Pushprint turns a year of GitHub commits into a "mixtape". It is dependency-free Node and browser ES modules: no install step, bundler or linter. It requires Node 24 or newer (CI uses 24). If `node -v` is older, run `eval "$(fnm env)" && fnm use 24`.
 
 ## Commands
 
@@ -29,13 +29,15 @@ One UI runs in two modes:
 | Recap runs in | the browser, calling GitHub directly | public: the same browser path; private: the server, via `/api/private` |
 | Share URL | `?user=&year=` | `/recap/<user>?year=` |
 | Private mix | fine-grained token held in tab memory | GitHub App session cookie; owner only unless `PUSHPRINT_PRIVATE=anyone` (set on the hosted copy) |
-| Profile widgets | `card*.svg` for the repo owner, built daily | `/card/<login>.svg`, `/badge/<login>.svg` for anyone, cached |
+| Profile widgets | `card*.svg` for the repo owner, built daily from a full recap | `/card/<login>.svg`, `/badge/<login>.svg` for anyone, cached |
 
 `public/github-recap.js` is the engine both modes import. `recap(github, username, year, token, sources, options)` takes the GitHub fetcher as an argument: `publicGitHub`/`githubForLookup` in `public/app.js` (page cache, rate-limit waits, abort; public recaps in both modes) or `github()` in `server.js`. Both fetchers must keep throwing errors with `status`, because the engine branches on it (403/429 stops pagination, 409 means an empty repo). The same injection is how tests mock GitHub.
 
+Picture slides come from `moments()` in `public/bsides.js` and are drawn by `drawCard()` there, the same canvas for the slide and the saved PNG. `public/words.js` holds their wording and the listener types, `public/pressings.js` the four looks (also mirrored as CSS variables in `style.css`), and `public/profile-cards.js` the README card SVGs used by server, build and preview. `scripts/beats.js` regenerates the pressing loops (needs ffmpeg).
+
 `public/app.js` builds the UI from template strings, so escape any GitHub or user text with `clean()`. Its `demo()` builds the sample mix by hand in the shape `recap()` returns; a change to that shape has to be made in both.
 
-`scripts/build-pages.js` copies `public/` to `dist/`, optionally injects the `pushprint-auth` meta from `PUSHPRINT_AUTH_URL`, and generates `badge.svg` (PR count, queried only when `GITHUB_ACTIONS` is `true`) and the `card*.svg` profile widgets drawn by `lib/card.js` (only when `GITHUB_TOKEN` is set). The server uses the same `lib/card.js`, so a server redeploy must include `lib/`.
+`scripts/build-pages.js` copies `public/` to `dist/`, optionally injects the `pushprint-auth` meta from `PUSHPRINT_AUTH_URL`, and writes `badge.svg` (`lib/card.js`) and the `card*.svg` profile cards (`public/profile-cards.js`; figures only when `GITHUB_TOKEN` is set). A server redeploy must include both `lib/` and `public/`.
 
 ## Adding files
 
