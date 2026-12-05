@@ -8,6 +8,10 @@ Last deployment verified: 2026-12-04, v1.3.0.
 - Hosted: GitHub App sign-in open to anyone, private mixes, full public mixes with or without sign-in, `/card` and `/badge` for any account. The sample is a real torvalds 2026 snapshot.
 - Not yet verified with a real account: sign-in, repo installation, private mix, disconnect, a second account. Nor the native share button on a phone.
 
+## A beat per pressing (2026-12-04, committed locally, not shipped)
+
+`scripts/beats.js` synthesizes `public/beat-{seventies,cassette,zine}.mp3` (funk, synthwave, lo-fi punk). Original keeps `beat.mp3`. The owner heard and liked all three. Playback and loop seams in the app are untested.
+
 ## Pressings, listener types and wording (2026-12-04, committed locally, not shipped)
 
 Owner asked for all three. `public/pressings.js`: Original, '70s vinyl, '80s tape, Photocopy; chosen on the cover, remembered in localStorage, also `?pressing=` on links and card URLs. `public/words.js`: lines by size of year (two per size, stable per username) and eight listener types, first match wins. The '70s and Photocopy headline fonts are system fonts, so they vary by device. Owner has not seen these yet.

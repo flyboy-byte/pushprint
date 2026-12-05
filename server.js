@@ -80,7 +80,7 @@ function cleanup(map) {
 }
 
 const assets = new Map([
-  ['/beat.mp3', 'audio/mpeg'], ['/cover.webp', 'image/webp'], ['/og.png', 'image/png'], ['/sample.json', 'application/json'], ['/app.js', 'text/javascript'], ['/bsides.js', 'text/javascript'], ['/profile-cards.js', 'text/javascript'], ['/pressings.js', 'text/javascript'], ['/words.js', 'text/javascript'], ['/github-recap.js', 'text/javascript'], ['/style.css', 'text/css'],
+  ['/beat.mp3', 'audio/mpeg'], ['/beat-seventies.mp3', 'audio/mpeg'], ['/beat-cassette.mp3', 'audio/mpeg'], ['/beat-zine.mp3', 'audio/mpeg'], ['/cover.webp', 'image/webp'], ['/og.png', 'image/png'], ['/sample.json', 'application/json'], ['/app.js', 'text/javascript'], ['/bsides.js', 'text/javascript'], ['/profile-cards.js', 'text/javascript'], ['/pressings.js', 'text/javascript'], ['/words.js', 'text/javascript'], ['/github-recap.js', 'text/javascript'], ['/style.css', 'text/css'],
   ['/space.woff2', 'font/woff2'], ['/mono.woff2', 'font/woff2'],
 ]);
 

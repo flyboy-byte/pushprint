@@ -8,7 +8,8 @@ const coverUrl = new URL('./cover.webp', import.meta.url).href;
 const publicCache = new Map();
 const hostedAuth = document.querySelector('meta[name="pushprint-auth"]')?.content;
 const PRIVATE_REPO_LIMIT = 50;
-const beatUrl = new URL('./beat.mp3', import.meta.url).href;
+// Each pressing has its own loop.
+const beatUrl = () => new URL(pressing === 'original' ? './beat.mp3' : './beat-' + pressing + '.mp3', import.meta.url).href;
 let beat;
 let soundOn = false;
 let soundTicket = 0;
@@ -33,8 +34,9 @@ async function toggleSound() {
     stopSound();
     return;
   }
-  if (!beat) {
-    beat = new Audio(beatUrl);
+  if (!beat || beat.src !== beatUrl()) {
+    beat?.pause();
+    beat = new Audio(beatUrl());
     beat.loop = true;
     beat.volume = .4;
   }
@@ -748,7 +750,10 @@ function render() {
     pressing = button.dataset.pressing;
     try { localStorage.setItem('pushprint-pressing', pressing); } catch {}
     const scrolled = $('.slide').scrollTop;
+    const playing = soundOn;
+    if (playing) stopSound();
     render();
+    if (playing) toggleSound();
     $('.slide').scrollTop = scrolled;
     $('[data-pressing="' + pressing + '"]').focus({preventScroll: true});
   });

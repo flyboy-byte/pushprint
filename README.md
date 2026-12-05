@@ -89,7 +89,7 @@ With a token, Pushprint also reads GitHub's own contribution figures, shows them
 
 ## Pressings
 
-The cover offers four looks: Original, '70s vinyl, '80s tape and Photocopy. The app, saved pictures and profile cards follow the one you pick (`pressing=seventies`, `cassette` or `zine` on a link or card URL). The wording on each picture slide changes with the size of your year, and a Listener type slide names how you played it.
+The cover offers four looks: Original, '70s vinyl, '80s tape and Photocopy. The app, its beat, saved pictures and profile cards follow the one you pick (`pressing=seventies`, `cassette` or `zine` on a link or card URL). The wording on each picture slide changes with the size of your year, and a Listener type slide names how you played it.
 
 ## Put your mix on your profile
 
